@@ -3,6 +3,7 @@ package com.amateurleague;
 import static org.springframework.http.HttpStatus.*;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.nio.ByteBuffer;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -70,11 +71,47 @@ public class LeagueService {
         @Schema(types = { "string", "null" }) String resolvedBy
     ) {}
 
+    public record ProfilePicture(ByteBuffer data, String contentType) {}
+
     private static final ZoneId LEAGUE_TIME = ZoneId.of("America/New_York");
     private final JdbcTemplate db;
 
     public LeagueService(JdbcTemplate db) {
         this.db = db;
+    }
+
+    @Transactional
+    public void saveProfilePicture(String username, byte[] image, String contentType) {
+        if (contentType == null || !Set.of("image/jpeg", "image/png", "image/gif", "image/webp").contains(contentType)) {
+            fail("Please upload a JPEG, PNG, GIF, or WebP image.");
+        }
+        if (image == null || image.length == 0) {
+            fail("Please select an image.");
+        }
+
+        if (image.length > 5 * 1024 * 1024) {
+            fail("Profile pictures must be smaller than 5 MB.");
+        }
+
+        if (!Set.of("image/jpeg", "image/png", "image/gif", "image/webp").contains(contentType)) {
+            fail("Please upload a JPEG, PNG, GIF, or WebP image.");
+        }
+
+        int updated = db.update("UPDATE user_profiles SET profile_picture = ?, image_content_type = ? WHERE username = ?", image, contentType, username);
+
+        if (updated == 0) {
+            db.update("INSERT INTO user_profiles (username, profile_picture, image_content_type) VALUES (?, ?, ?)", username, image, contentType);
+        }
+    }
+
+    public ProfilePicture getProfilePicture(String username) {
+        List<ProfilePicture> pictures = db.query(
+            "SELECT profile_picture, image_content_type FROM user_profiles WHERE username = ?",
+            (r, n) -> new ProfilePicture(ByteBuffer.wrap(r.getBytes("profile_picture")), r.getString("image_content_type")),
+            username
+        );
+
+        return pictures.stream().findFirst().orElse(null);
     }
 
     public List<Team> teams() {
