@@ -3,6 +3,7 @@ package com.amateurleague;
 import static org.springframework.http.HttpStatus.*;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.nio.ByteBuffer;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -13,7 +14,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import java.nio.ByteBuffer;
 
 @Service
 public class LeagueService {
@@ -77,54 +77,38 @@ public class LeagueService {
     }
 
     @Transactional
-public void saveProfilePicture(String username, byte[] image, String contentType) {
-    if (contentType == null || !Set.of(
-        "image/jpeg", "image/png", "image/gif", "image/webp"
-    ).contains(contentType)) {
-        fail("Please upload a JPEG, PNG, GIF, or WebP image.");
-    }
-    if (image == null || image.length == 0) {
-        fail("Please select an image.");
+    public void saveProfilePicture(String username, byte[] image, String contentType) {
+        if (contentType == null || !Set.of("image/jpeg", "image/png", "image/gif", "image/webp").contains(contentType)) {
+            fail("Please upload a JPEG, PNG, GIF, or WebP image.");
+        }
+        if (image == null || image.length == 0) {
+            fail("Please select an image.");
+        }
+
+        if (image.length > 5 * 1024 * 1024) {
+            fail("Profile pictures must be smaller than 5 MB.");
+        }
+
+        if (!Set.of("image/jpeg", "image/png", "image/gif", "image/webp").contains(contentType)) {
+            fail("Please upload a JPEG, PNG, GIF, or WebP image.");
+        }
+
+        int updated = db.update("UPDATE user_profiles SET profile_picture = ?, image_content_type = ? WHERE username = ?", image, contentType, username);
+
+        if (updated == 0) {
+            db.update("INSERT INTO user_profiles (username, profile_picture, image_content_type) VALUES (?, ?, ?)", username, image, contentType);
+        }
     }
 
-    if (image.length > 5 * 1024 * 1024) {
-        fail("Profile pictures must be smaller than 5 MB.");
-    }
-
-    if (!Set.of("image/jpeg", "image/png", "image/gif", "image/webp")
-            .contains(contentType)) {
-        fail("Please upload a JPEG, PNG, GIF, or WebP image.");
-    }
-
-    int updated = db.update(
-        "UPDATE user_profiles SET profile_picture = ?, image_content_type = ? WHERE username = ?",
-        image,
-        contentType,
-        username
-    );
-
-    if (updated == 0) {
-        db.update(
-            "INSERT INTO user_profiles (username, profile_picture, image_content_type) VALUES (?, ?, ?)",
-            username,
-            image,
-            contentType
+    public ProfilePicture getProfilePicture(String username) {
+        List<ProfilePicture> pictures = db.query(
+            "SELECT profile_picture, image_content_type FROM user_profiles WHERE username = ?",
+            (r, n) -> new ProfilePicture(ByteBuffer.wrap(r.getBytes("profile_picture")), r.getString("image_content_type")),
+            username
         );
+
+        return pictures.stream().findFirst().orElse(null);
     }
-}
-
-public ProfilePicture getProfilePicture(String username) {
-    List<ProfilePicture> pictures = db.query(
-        "SELECT profile_picture, image_content_type FROM user_profiles WHERE username = ?",
-        (r, n) -> new ProfilePicture(
-            ByteBuffer.wrap(r.getBytes("profile_picture")),
-            r.getString("image_content_type")
-        ),
-        username
-    );
-
-    return pictures.stream().findFirst().orElse(null);
-}
 
     public List<Team> teams() {
         return db.query("SELECT * FROM teams ORDER BY name", (r, n) -> new Team(r.getString("id"), r.getString("name"), r.getString("abbreviation"), r.getString("color"), r.getString("manager")));

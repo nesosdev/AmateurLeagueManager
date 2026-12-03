@@ -1,15 +1,8 @@
-
 <script lang="ts">
   import { api, apiBlob, type ViewInput } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
   import { titleCase } from "$lib/format";
-  import {
-    app,
-    openModal,
-    refresh,
-    showToast,
-    teamName,
-  } from "$lib/league.svelte";
+  import { app, openModal, refresh, showToast, teamName } from "$lib/league.svelte";
   import SelectField from "./SelectField.svelte";
 
   const viewOptions = ["COMMISSIONER", "MANAGER", "PLAYER"].map((v) => ({
@@ -22,42 +15,44 @@
   let photoInput = $state<HTMLInputElement>();
   let photoRequest = 0;
 
-    async function loadProfilePhoto() {
-      const request = ++photoRequest;
+  async function loadProfilePhoto() {
+    const request = ++photoRequest;
 
-      try {
-        const image = await apiBlob("/profile-picture");
+    try {
+      const image = await apiBlob("/profile-picture");
 
-        // Ignore outdated requests, such as one finishing after sign-out.
-        if (request !== photoRequest) return;
+      // Ignore outdated requests, such as one finishing after sign-out.
+      if (request !== photoRequest) {
+        return;
+      }
 
-        if (profilePhoto) {
-          URL.revokeObjectURL(profilePhoto);
-        }
+      if (profilePhoto) {
+        URL.revokeObjectURL(profilePhoto);
+      }
 
-        profilePhoto = image ? URL.createObjectURL(image) : "";
-      } catch (error) {
-        if (request === photoRequest) {
-          showToast((error as Error).message);
-        }
+      profilePhoto = image ? URL.createObjectURL(image) : "";
+    } catch (error) {
+      if (request === photoRequest) {
+        showToast((error as Error).message);
       }
     }
-	
-	$effect(() => {
-      const username = app.session.username;
+  }
 
-      if (username) {
-        void loadProfilePhoto();
-      } else {
-        photoRequest++;
+  $effect(() => {
+    const username = app.session.username;
 
-        if (profilePhoto) {
-          URL.revokeObjectURL(profilePhoto);
-        }
+    if (username) {
+      void loadProfilePhoto();
+    } else {
+      photoRequest++;
 
-        profilePhoto = "";
+      if (profilePhoto) {
+        URL.revokeObjectURL(profilePhoto);
       }
-    });
+
+      profilePhoto = "";
+    }
+  });
 
   async function changeView(view: string) {
     try {
@@ -82,62 +77,49 @@
   }
 
   async function handlePhotoChange(event: Event) {
-      const input = event.currentTarget as HTMLInputElement;
-      const file = input.files?.[0];
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
 
-      if (!file) return;
-
-      const allowedTypes = [
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-      ];
-
-      if (!allowedTypes.includes(file.type)) {
-        showToast("Please upload a JPEG, PNG, GIF, or WebP image.");
-        input.value = "";
-        return;
-      }
-
-      if (file.size > 5 * 1024 * 1024) {
-        showToast("Profile pictures must be smaller than 5 MB.");
-        input.value = "";
-        return;
-      }
-
-      try {
-        const formData = new FormData();
-        formData.append("file", file);
-
-        await api("/profile-picture", "POST", formData);
-
-        await loadProfilePhoto();
-
-        showToast("Profile picture saved!");
-      } catch (error) {
-        showToast((error as Error).message);
-      } finally {
-        input.value = "";
-      }
+    if (!file) {
+      return;
     }
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      showToast("Please upload a JPEG, PNG, GIF, or WebP image.");
+      input.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("Profile pictures must be smaller than 5 MB.");
+      input.value = "";
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      await api("/profile-picture", "POST", formData);
+
+      await loadProfilePhoto();
+
+      showToast("Profile picture saved!");
+    } catch (error) {
+      showToast((error as Error).message);
+    } finally {
+      input.value = "";
+    }
+  }
 </script>
 
 <div class="flex items-center gap-2.5">
   {#if app.session.username}
-    <SelectField
-      bind:value={() => app.session.view, changeView}
-      options={viewOptions}
-      label="View as"
-      class="w-auto bg-raised py-[9px] pr-2.5 pl-2.5 text-[11px] max-sm:text-[10px]"
-    />
+    <SelectField bind:value={() => app.session.view, changeView} options={viewOptions} label="View as" class="w-auto bg-raised py-[9px] pr-2.5 pl-2.5 text-[11px] max-sm:text-[10px]" />
 
-    <div
-      class="relative"
-      role="presentation"
-      onmouseenter={() => (profileOpen = true)}
-      onmouseleave={() => (profileOpen = false)}
-    >
+    <div class="relative" role="presentation" onmouseenter={() => (profileOpen = true)} onmouseleave={() => (profileOpen = false)}>
       <button
         type="button"
         onclick={() => (profileOpen = !profileOpen)}
@@ -147,28 +129,18 @@
         title={titleCase(app.session.username)}
       >
         {#if profilePhoto}
-          <img
-            src={profilePhoto}
-            alt="Profile"
-            class="size-full rounded-full object-cover"
-          />
+          <img src={profilePhoto} alt="Profile" class="size-full rounded-full object-cover" />
         {:else}
           {app.session.username.charAt(0).toUpperCase()}
         {/if}
       </button>
 
       {#if profileOpen}
-        <div
-          class="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-line bg-surface p-4 shadow-xl"
-        >
+        <div class="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-line bg-surface p-4 shadow-xl">
           <div class="flex items-center gap-3">
             <div class="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full border border-edge bg-green-tint text-lg font-bold text-green">
               {#if profilePhoto}
-                <img
-                  src={profilePhoto}
-                  alt="Profile"
-                  class="size-full rounded-full object-cover"
-                />
+                <img src={profilePhoto} alt="Profile" class="size-full rounded-full object-cover" />
               {:else}
                 {app.session.username.charAt(0).toUpperCase()}
               {/if}
@@ -191,33 +163,15 @@
             <strong>{titleCase(app.session.view)}</strong>
           </div>
 
-          <button
-            type="button"
-            onclick={() => photoInput?.click()}
-            class="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-medium transition hover:bg-panel-hover"
-          >
-            Edit profile picture
-          </button>
+          <button type="button" onclick={() => photoInput?.click()} class="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-medium transition hover:bg-panel-hover"> Edit profile picture </button>
 
-          <input
-            bind:this={photoInput}
-            type="file"
-            accept="image/*"
-            class="hidden"
-            onchange={handlePhotoChange}
-          />
+          <input bind:this={photoInput} type="file" accept="image/*" class="hidden" onchange={handlePhotoChange} />
         </div>
       {/if}
     </div>
 
     <Button variant="plain" onclick={signOut}>Sign out</Button>
   {:else}
-    <Button
-      variant="secondary"
-      size="small"
-      onclick={() => openModal("login")}
-    >
-      Developer sign in ↗
-    </Button>
+    <Button variant="secondary" size="small" onclick={() => openModal("login")}>Developer sign in ↗</Button>
   {/if}
 </div>
