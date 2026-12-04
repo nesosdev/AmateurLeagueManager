@@ -1,14 +1,23 @@
 <script lang="ts">
-  import { api, apiBlob, type ViewInput } from "$lib/api";
+  import { api, apiBlob } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
   import { titleCase } from "$lib/format";
   import { app, openModal, refresh, showToast, teamName } from "$lib/league.svelte";
-  import SelectField from "./SelectField.svelte";
 
-  const viewOptions = ["COMMISSIONER", "MANAGER", "PLAYER"].map((v) => ({
-    value: v,
-    label: `${titleCase(v)} view`,
-  }));
+  const accountRole = () => {
+    if (app.session.commissioner) {
+      return "Commissioner";
+    }
+
+    const roles = [...new Set(app.session.memberships.map((membership) => membership.role))];
+    return roles.length ? roles.map(titleCase).join(", ") : "League account";
+  };
+
+  const accountTeams = () =>
+    app.session.memberships
+      .map((membership) => teamName(membership.teamId))
+      .filter(Boolean)
+      .join(", ");
 
   let profileOpen = $state(false);
   let profilePhoto = $state("");
@@ -53,17 +62,6 @@
       profilePhoto = "";
     }
   });
-
-  async function changeView(view: string) {
-    try {
-      const input: ViewInput = { view };
-      await api("/view", "POST", input);
-      await refresh();
-      showToast(`${titleCase(app.session.view)} view enabled.`);
-    } catch (error) {
-      showToast((error as Error).message);
-    }
-  }
 
   async function signOut() {
     try {
@@ -117,8 +115,6 @@
 
 <div class="flex items-center gap-2.5">
   {#if app.session.username}
-    <SelectField bind:value={() => app.session.view, changeView} options={viewOptions} label="View as" class="w-auto bg-raised py-[9px] pr-2.5 pl-2.5 text-[11px] max-sm:text-[10px]" />
-
     <div class="relative" role="presentation" onmouseenter={() => (profileOpen = true)} onmouseleave={() => (profileOpen = false)}>
       <button
         type="button"
@@ -151,7 +147,7 @@
                 {titleCase(app.session.username)}
               </strong>
               <span class="text-xs text-muted">
-                {teamName(app.session.teamId) || "League account"}
+                {accountTeams() || "League account"}
               </span>
             </div>
           </div>
@@ -160,7 +156,7 @@
 
           <div class="flex items-center justify-between text-xs">
             <span class="text-muted">Current role</span>
-            <strong>{titleCase(app.session.view)}</strong>
+            <strong>{accountRole()}</strong>
           </div>
 
           <button type="button" onclick={() => photoInput?.click()} class="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-medium transition hover:bg-panel-hover"> Edit profile picture </button>
