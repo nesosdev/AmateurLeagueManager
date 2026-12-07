@@ -33,10 +33,19 @@ public class LeagueController {
         List<LeagueService.Game> games,
         List<LeagueService.Standing> standings,
         List<LeagueService.ScoreSubmission> scoreSubmissions,
-        List<TournamentService.Tournament> tournaments
+        List<TournamentService.Tournament> tournaments,
+        List<LeagueRequestService.LeagueRequest> teamRequests
     ) {}
 
-    public record SessionInfo(String username, String displayName, boolean commissioner, List<LeagueService.Membership> memberships, List<LeagueRequestService.LeagueRequest> leagueRequests, String csrf) {}
+    public record SessionInfo(
+        String username,
+        String displayName,
+        boolean commissioner,
+        List<LeagueService.Membership> memberships,
+        List<LeagueRequestService.LeagueRequest> leagueRequests,
+        List<NotificationService.Notification> notifications,
+        String csrf
+    ) {}
 
     public record AccountEmailInput(String email) {}
 
@@ -74,6 +83,7 @@ public class LeagueController {
     private final LeagueRequestService leagueRequests;
     private final LeaveRequestService leaveRequests;
     private final TournamentService tournaments;
+    private final NotificationService notifications;
     private final EmailVerificationService verification;
     private final SecurityContextRepository securityContextRepository;
 
@@ -83,6 +93,7 @@ public class LeagueController {
         LeagueRequestService leagueRequests,
         LeaveRequestService leaveRequests,
         TournamentService tournaments,
+        NotificationService notifications,
         EmailVerificationService verification,
         SecurityContextRepository securityContextRepository
     ) {
@@ -91,6 +102,7 @@ public class LeagueController {
         this.leagueRequests = leagueRequests;
         this.leaveRequests = leaveRequests;
         this.tournaments = tournaments;
+        this.notifications = notifications;
         this.verification = verification;
         this.securityContextRepository = securityContextRepository;
     }
@@ -126,7 +138,18 @@ public class LeagueController {
         String id = current.id();
         String email = user == null ? "" : user.getName();
         boolean commissioner = user != null && league.isLeagueCommissioner(email, id);
-        return new LeagueState(current, commissioner, leagues, league.teams(), league.players(), league.games(id), league.standings(id), league.scoreSubmissions(id), tournaments.forLeague(id, email, commissioner));
+        return new LeagueState(
+            current,
+            commissioner,
+            leagues,
+            league.teams(),
+            league.players(),
+            league.games(id),
+            league.standings(id),
+            league.scoreSubmissions(id),
+            tournaments.forLeague(id, email, commissioner),
+            commissioner ? leagueRequests.pendingForLeague(id) : List.of()
+        );
     }
 
     @PostMapping("/leagues/{leagueId}/tournaments")
@@ -136,8 +159,9 @@ public class LeagueController {
 
     @PostMapping("/tournaments/{tournamentId}/decision")
     public void decideTournament(@PathVariable String tournamentId, @RequestBody DecisionInput input, Principal user) {
-        leagueCommissioner(user, tournaments.require(tournamentId, user.getName()).leagueId());
-        tournaments.decide(tournamentId, input.approved());
+        TournamentService.Tournament tournament = tournaments.require(tournamentId, user.getName());
+        leagueCommissioner(user, tournament.leagueId());
+        tournaments.decide(tournament, input.approved());
     }
 
     @PostMapping("/tournaments/{tournamentId}/games")
@@ -200,10 +224,10 @@ public class LeagueController {
     @GetMapping("/session")
     public SessionInfo session(Principal user, @Parameter(hidden = true) CsrfToken csrf) {
         if (user == null) {
-            return new SessionInfo("", "", false, List.of(), List.of(), csrf.getToken());
+            return new SessionInfo("", "", false, List.of(), List.of(), List.of(), csrf.getToken());
         }
         String email = user.getName();
-        return new SessionInfo(email, league.displayName(email), league.isCommissioner(email), league.memberships(email), leagueRequests.forManager(email), csrf.getToken());
+        return new SessionInfo(email, league.displayName(email), league.isCommissioner(email), league.memberships(email), leagueRequests.forManager(email), notifications.recent(email), csrf.getToken());
     }
 
     @PostMapping("/teams")
@@ -220,8 +244,25 @@ public class LeagueController {
 
     @DeleteMapping("/league-requests/{requestId}")
     public void withdrawLeagueRequest(@PathVariable String requestId, Principal user) {
-        teamManager(user, leagueRequests.teamOf(requestId));
+        teamManager(user, leagueRequests.require(requestId).teamId());
         leagueRequests.withdraw(requestId);
+    }
+
+    @PostMapping("/league-requests/{requestId}/decision")
+    public void decideLeagueRequest(@PathVariable String requestId, @RequestBody DecisionInput input, Principal user) {
+        LeagueRequestService.LeagueRequest request = leagueRequests.require(requestId);
+        leagueCommissioner(user, request.leagueId());
+        leagueRequests.decide(request, input.approved());
+    }
+
+    @PostMapping("/notifications/{notificationId}/read")
+    public void readNotification(@PathVariable String notificationId, Principal user) {
+        notifications.markRead(user.getName(), notificationId);
+    }
+
+    @PostMapping("/notifications/read")
+    public void readAllNotifications(Principal user) {
+        notifications.markAllRead(user.getName());
     }
 
     @PostMapping("/leagues/{leagueId}/teams")

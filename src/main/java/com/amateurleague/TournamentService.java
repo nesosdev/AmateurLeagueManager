@@ -26,10 +26,12 @@ public class TournamentService {
 
     private final JdbcTemplate db;
     private final LeagueService league;
+    private final NotificationService notifications;
 
-    public TournamentService(JdbcTemplate db, LeagueService league) {
+    public TournamentService(JdbcTemplate db, LeagueService league, NotificationService notifications) {
         this.db = db;
         this.league = league;
+        this.notifications = notifications;
     }
 
     public List<Tournament> forLeague(String leagueId, String email, boolean leagueCommissioner) {
@@ -68,10 +70,13 @@ public class TournamentService {
         return new Tournament(row.id(), row.leagueId(), row.name(), row.season(), row.commissioner(), row.status(), teamIds, manageable);
     }
 
-    public void decide(String id, boolean approve) {
-        if (db.update("UPDATE tournaments SET status = ? WHERE id = ? AND status = 'PENDING'", approve ? "APPROVED" : "DENIED", id) == 0) {
+    @Transactional
+    public void decide(Tournament tournament, boolean approve) {
+        if (db.update("UPDATE tournaments SET status = ? WHERE id = ? AND status = 'PENDING'", approve ? "APPROVED" : "DENIED", tournament.id()) == 0) {
             throw new ResponseStatusException(CONFLICT, "This tournament has already been reviewed. Refresh the page.");
         }
+        String message = tournament.name() + (approve ? " was approved. You can schedule its matches now." : " was denied by the league commissioner.");
+        db.queryForList("SELECT commissioner_id FROM tournaments WHERE id = ? AND commissioner_id IS NOT NULL", String.class, tournament.id()).forEach(userId -> notifications.notifyUser(userId, tournament.leagueId(), message, "#tournaments"));
     }
 
     @Transactional

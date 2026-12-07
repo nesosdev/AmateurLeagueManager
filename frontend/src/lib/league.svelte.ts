@@ -17,6 +17,7 @@ export const app = $state<{
     standings: [],
     scoreSubmissions: [],
     tournaments: [],
+    teamRequests: [],
   },
   session: {
     username: "",
@@ -24,6 +25,7 @@ export const app = $state<{
     commissioner: false,
     memberships: [],
     leagueRequests: [],
+    notifications: [],
     csrf: "",
   },
 });
@@ -56,7 +58,7 @@ export const commissioner = () => app.league.commissioner;
 
 export const pendingTournaments = () => app.league.tournaments.filter((t) => t.status === "PENDING");
 
-export const pendingRequests = () => pendingTournaments().length;
+export const pendingRequests = () => pendingTournaments().length + app.league.teamRequests.length;
 
 export const tournament = (id: string) => app.league.tournaments.find((t) => t.id === id);
 
@@ -93,14 +95,16 @@ export function showToast(message: string) {
   toastTimer = setTimeout(() => (toast.visible = false), 3500);
 }
 
-export async function act(work: () => Promise<unknown>, message: string) {
+export async function act(work: () => Promise<unknown>, message = "") {
   try {
     await work();
   } catch (error) {
     showToast((error as Error).message);
     return false;
   }
-  showToast(message);
+  if (message) {
+    showToast(message);
+  }
   await refresh().catch((error: unknown) => {
     showToast((error as Error).message);
   });

@@ -37,6 +37,7 @@ class LeagueApplicationTests {
 
     @BeforeEach
     void reset() {
+        db.update("DELETE FROM notifications");
         db.update("DELETE FROM team_join_requests");
         db.update("DELETE FROM league_requests");
         db.update("DELETE FROM team_memberships");
@@ -191,6 +192,7 @@ class LeagueApplicationTests {
         assertEquals(0, json.readTree(request("GET", "/api/teams/tigers/join-requests", null, null, false).body()).size());
         assertEquals(409, post("/join-requests/" + first + "/decision", Map.of("approve", true, "position", "WR", "number", 88)).statusCode());
         login("participant@example.com");
+        assertEquals("Riverside Tigers declined your request to join.", getSession().get("notifications").get(0).get("message").asString());
         assertEquals(
             "DENIED",
             json
@@ -725,6 +727,10 @@ class LeagueApplicationTests {
         assertNull(tournamentNamed("Winter Bowl"));
         login("organizer@test.local");
         assertEquals("DENIED", tournamentNamed("Winter Bowl").get("status").asString());
+        JsonNode notices = getSession().get("notifications");
+        assertEquals(2, notices.size());
+        assertEquals("#tournaments", notices.get(0).get("link").asString());
+        assertEquals("oakwood", notices.get(0).get("leagueId").asString());
         assertEquals(400, post("/tournaments/" + denied + "/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
         assertEquals(200, post("/tournaments/" + approved + "/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
         assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Summer Slam", "wolves", "bears", "hawks", "tigers")).statusCode());
@@ -733,5 +739,57 @@ class LeagueApplicationTests {
         login("rival@test.local");
         createLeague("Northside Soccer");
         assertEquals(403, post("/tournaments/" + pending + "/decision", Map.of("approve", true)).statusCode());
+    }
+
+    @Test
+    void leagueCommissionersApproveOrDenyTeamRequestsAndManagersAreNotified() throws Exception {
+        account("captain@test.local");
+        account("rival@test.local");
+        login("captain@test.local");
+        String owls = createTeam("Test Owls");
+        String foxes = createTeam("Test Foxes");
+        assertEquals(201, post("/leagues/oakwood/requests", Map.of("teamId", owls)).statusCode());
+        assertEquals(201, post("/leagues/oakwood/requests", Map.of("teamId", foxes)).statusCode());
+        JsonNode pending = state("oakwood").get("teamRequests");
+        assertTrue(pending.isEmpty());
+        String owlsRequest = db.queryForObject("SELECT id FROM league_requests WHERE team_id = ?", String.class, owls);
+        String foxesRequest = db.queryForObject("SELECT id FROM league_requests WHERE team_id = ?", String.class, foxes);
+        assertEquals(403, post("/league-requests/" + owlsRequest + "/decision", Map.of("approve", true)).statusCode());
+        login("rival@test.local");
+        createLeague("Northside Soccer");
+        assertEquals(403, post("/league-requests/" + owlsRequest + "/decision", Map.of("approve", true)).statusCode());
+        login("rudra@example.com");
+        pending = state("oakwood").get("teamRequests");
+        assertEquals(2, pending.size());
+        assertEquals(List.of("Test Foxes", "Test Owls"), List.of(pending.get(0).get("teamName").asString(), pending.get(1).get("teamName").asString()));
+        assertEquals(404, post("/league-requests/missing/decision", Map.of("approve", true)).statusCode());
+        assertEquals(200, post("/league-requests/" + owlsRequest + "/decision", Map.of("approve", true)).statusCode());
+        assertEquals(409, post("/league-requests/" + owlsRequest + "/decision", Map.of("approve", false)).statusCode());
+        assertEquals(200, post("/league-requests/" + foxesRequest + "/decision", Map.of("approve", false)).statusCode());
+        assertTrue(state("oakwood").get("teamRequests").isEmpty());
+        assertEquals("oakwood", league.requireTeam(owls).leagueId());
+        assertNull(league.requireTeam(foxes).leagueId());
+        login("captain@test.local");
+        JsonNode session = getSession();
+        assertEquals(List.of("DENIED", "APPROVED"), List.of(session.get("leagueRequests").get(0).get("status").asString(), session.get("leagueRequests").get(1).get("status").asString()));
+        JsonNode notices = session.get("notifications");
+        assertEquals(2, notices.size());
+        assertEquals("Oakwood Football declined the request from Test Foxes to join.", notices.get(0).get("message").asString());
+        assertEquals("Oakwood Football accepted Test Owls into the league.", notices.get(1).get("message").asString());
+        assertEquals("#team/" + owls, notices.get(1).get("link").asString());
+        assertFalse(notices.get(0).get("read").asBoolean());
+        String notice = notices.get(0).get("id").asString();
+        login("rival@test.local");
+        assertEquals(404, post("/notifications/" + notice + "/read", Map.of()).statusCode());
+        login("captain@test.local");
+        assertEquals(200, post("/notifications/" + notice + "/read", Map.of()).statusCode());
+        notices = getSession().get("notifications");
+        assertTrue(notices.get(0).get("read").asBoolean());
+        assertFalse(notices.get(1).get("read").asBoolean());
+        assertEquals(200, post("/notifications/read", Map.of()).statusCode());
+        assertTrue(getSession().get("notifications").findValues("read").stream().allMatch(JsonNode::asBoolean));
+        logout();
+        getSession();
+        assertEquals(401, post("/notifications/read", Map.of()).statusCode());
     }
 }
