@@ -32,7 +32,11 @@ public class LeagueController {
 
     public record JoinRequestInput(String teamId) {}
 
+    public record LeaveRequestInput(String teamId) {}
+
     public record JoinDecisionInput(Boolean approve, @Schema(types = { "string", "null" }) String position, @Schema(types = { "integer", "null" }) Integer number) {}
+
+    public record LeaveDecisionInput(Boolean approve) {}
 
     public record RegistrationInput(String email, String displayName, String password) {}
 
@@ -50,12 +54,14 @@ public class LeagueController {
 
     private final LeagueService league;
     private final JoinRequestService joinRequests;
+    private final LeaveRequestService leaveRequests;
     private final EmailVerificationService verification;
     private final SecurityContextRepository securityContextRepository;
 
-    public LeagueController(LeagueService league, JoinRequestService joinRequests, EmailVerificationService verification, SecurityContextRepository securityContextRepository) {
+    public LeagueController(LeagueService league, JoinRequestService joinRequests, LeaveRequestService leaveRequests, EmailVerificationService verification, SecurityContextRepository securityContextRepository) {
         this.league = league;
         this.joinRequests = joinRequests;
+        this.leaveRequests = leaveRequests;
         this.verification = verification;
         this.securityContextRepository = securityContextRepository;
     }
@@ -109,6 +115,27 @@ public class LeagueController {
     @PostMapping("/join-requests/{requestId}/decision")
     public void decideJoinRequest(@PathVariable String requestId, @RequestBody JoinDecisionInput input, Principal user) {
         joinRequests.decide(user.getName(), requestId, Boolean.TRUE.equals(input.approve()), input.position(), input.number());
+    }
+
+    @GetMapping("/leave-requests")
+    public List<LeaveRequestService.LeaveRequest> leaveRequestHistory(Principal user) {
+        return leaveRequests.history(user.getName());
+    }
+
+    @PostMapping("/leave-requests")
+    @ResponseStatus(CREATED)
+    public void requestToLeave(@RequestBody LeaveRequestInput input, Principal user) {
+        leaveRequests.submit(user.getName(), input.teamId());
+    }
+
+    @GetMapping("/teams/{teamId}/leave-requests")
+    public List<LeaveRequestService.LeaveRequest> teamLeaveRequests(@PathVariable String teamId, Principal user) {
+        return leaveRequests.pendingForTeam(user.getName(), teamId);
+    }
+
+    @PostMapping("/leave-requests/{requestId}/decision")
+    public void decideLeaveRequest(@PathVariable String requestId, @RequestBody LeaveDecisionInput input, Principal user) {
+        leaveRequests.decide(user.getName(), requestId, Boolean.TRUE.equals(input.approve()));
     }
 
     @GetMapping("/session")

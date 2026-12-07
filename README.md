@@ -10,7 +10,7 @@ The interface takes inspiration from fantasy-football dashboards: dark surfaces,
 
 ## What works today
 
-- Public league dashboard with recent results, the next matchup, standings, and upcoming games.
+- Public league dashboard with recent results, the next matchup, standings, and upcoming games; spectators can copy and share a standings link without signing in.
 - Responsive layouts for desktop and phone browsers.
 - Account sign-up with email verification, and roles that come from what each account manages or plays for.
 - Commissioner tools to create teams, add/remove roster entries, schedule games, reschedule games, mark postponements/cancellations, and record or correct scores.
@@ -165,6 +165,10 @@ The app binds to `127.0.0.1` by default. It has not been deployed. Before hostin
 Teams without an assigned account manager do not accept requests. Existing members and participants with a pending request cannot submit another request for that team. A denied request remains in history and permits another submission. Submitting a request does not add a player to the roster. The assigned manager approves or denies each pending request under **Join requests** on the team page (US-14). Approving asks for a position and jersey number, adds the participant to the roster, and links the entry to their account; denying only marks the request as denied. The participant sees the result under **My requests**; there is no email or text notification. Without `-Pdev`, requests persist across server restarts; `-Pdev` resets the database on restart.
 
 `team_join_requests` stores the participant's `user_id`, `team_id`, `status` (`PENDING`, `APPROVED`, `DENIED`), and UTC `requested_at`. The authenticated endpoints are `GET /api/join-requests` (own history), `GET /api/join-requests/teams` (available teams), `POST /api/join-requests` with `{ "teamId": "..." }`, `GET /api/teams/{teamId}/join-requests` (assigned manager's pending inbox), and `POST /api/join-requests/{requestId}/decision` with `{ "approve": true, "position": "WR", "number": 88 }` or `{ "approve": false }` (assigned manager only). A decision updates the existing request so history is retained.
+
+### Leave a team
+
+Linked participants can request to leave from their team page. The assigned manager sees pending leave requests in the same team page and can approve or deny them. Approval removes the participant's linked roster entry; denial leaves the roster unchanged. Requests remain in the participant's history. The authenticated endpoints are `GET /api/leave-requests` (own history), `POST /api/leave-requests` with `{ "teamId": "..." }`, `GET /api/teams/{teamId}/leave-requests` (assigned manager's pending inbox), and `POST /api/leave-requests/{requestId}/decision` with `{ "approve": true }` or `{ "approve": false }` (assigned manager only).
 
 ## Game and standings rules
 
