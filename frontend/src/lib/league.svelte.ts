@@ -1,4 +1,5 @@
-import { api, useCsrfToken, type LeagueState, type SessionInfo } from "./api";
+import { api, useCsrfToken, type Game, type LeagueState, type SessionInfo } from "./api";
+import { phaseName } from "./format";
 
 export const app = $state<{
   status: "loading" | "ready" | "failed";
@@ -15,6 +16,7 @@ export const app = $state<{
     games: [],
     standings: [],
     scoreSubmissions: [],
+    tournaments: [],
   },
   session: {
     username: "",
@@ -52,6 +54,12 @@ export const teamName = (id: string) => team(id)?.name ?? "";
 
 export const commissioner = () => app.league.commissioner;
 
+export const tournament = (id: string) => app.league.tournaments.find((t) => t.id === id);
+
+export const canManageGame = (game: Game) => commissioner() || (game.tournamentId !== null && game.status !== "FINAL" && (tournament(game.tournamentId)?.manageable ?? false));
+
+export const stage = (game: Game) => [game.tournamentId && tournament(game.tournamentId)?.name, phaseName(game.phase)].filter(Boolean).join(" · ");
+
 export const leagueTeams = () => app.league.teams.filter((t) => t.leagueId === app.league.current.id);
 
 export const canSchedule = () => commissioner() && leagueTeams().length > 1;
@@ -84,6 +92,7 @@ export function showToast(message: string) {
 export type ModalKind =
   | "login"
   | "new-league"
+  | "new-tournament"
   | "new-game"
   | "edit-game"
   | "tournament-game"

@@ -12,12 +12,15 @@
   import ResolveScoreForm from "./ResolveScoreForm.svelte";
   import SubmitScoreForm from "./SubmitScoreForm.svelte";
   import TeamForm from "./TeamForm.svelte";
+  import TournamentForm from "./TournamentForm.svelte";
 </script>
 
 {#if modal.kind === "login"}
   <LoginForm />
 {:else if modal.kind === "new-league"}
   <LeagueForm />
+{:else if modal.kind === "new-tournament"}
+  <TournamentForm />
 {:else if modal.kind === "new-game" || modal.kind === "edit-game" || modal.kind === "tournament-game"}
   <GameForm />
 {:else if modal.kind === "new-team" || modal.kind === "edit-team"}

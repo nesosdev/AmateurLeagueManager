@@ -32,7 +32,8 @@ public class LeagueController {
         List<LeagueService.Player> players,
         List<LeagueService.Game> games,
         List<LeagueService.Standing> standings,
-        List<LeagueService.ScoreSubmission> scoreSubmissions
+        List<LeagueService.ScoreSubmission> scoreSubmissions,
+        List<TournamentService.Tournament> tournaments
     ) {}
 
     public record SessionInfo(String username, String displayName, boolean commissioner, List<LeagueService.Membership> memberships, List<LeagueRequestService.LeagueRequest> leagueRequests, String csrf) {}
@@ -65,14 +66,24 @@ public class LeagueController {
     private final JoinRequestService joinRequests;
     private final LeagueRequestService leagueRequests;
     private final LeaveRequestService leaveRequests;
+    private final TournamentService tournaments;
     private final EmailVerificationService verification;
     private final SecurityContextRepository securityContextRepository;
 
-    public LeagueController(LeagueService league, JoinRequestService joinRequests, LeagueRequestService leagueRequests, LeaveRequestService leaveRequests, EmailVerificationService verification, SecurityContextRepository securityContextRepository) {
+    public LeagueController(
+        LeagueService league,
+        JoinRequestService joinRequests,
+        LeagueRequestService leagueRequests,
+        LeaveRequestService leaveRequests,
+        TournamentService tournaments,
+        EmailVerificationService verification,
+        SecurityContextRepository securityContextRepository
+    ) {
         this.league = league;
         this.joinRequests = joinRequests;
         this.leagueRequests = leagueRequests;
         this.leaveRequests = leaveRequests;
+        this.tournaments = tournaments;
         this.verification = verification;
         this.securityContextRepository = securityContextRepository;
     }
@@ -106,8 +117,19 @@ public class LeagueController {
             .findFirst()
             .orElse(leagues.getFirst());
         String id = current.id();
-        boolean commissioner = user != null && league.isLeagueCommissioner(user.getName(), id);
-        return new LeagueState(current, commissioner, leagues, league.teams(), league.players(), league.games(id), league.standings(id), league.scoreSubmissions(id));
+        String email = user == null ? "" : user.getName();
+        boolean commissioner = user != null && league.isLeagueCommissioner(email, id);
+        return new LeagueState(current, commissioner, leagues, league.teams(), league.players(), league.games(id), league.standings(id), league.scoreSubmissions(id), tournaments.forLeague(id, email, commissioner));
+    }
+
+    @PostMapping("/leagues/{leagueId}/tournaments")
+    public void createTournament(@PathVariable String leagueId, @RequestBody TournamentService.TournamentInput input, Principal user) {
+        tournaments.create(leagueId, input, user.getName());
+    }
+
+    @PostMapping("/tournaments/{tournamentId}/games")
+    public void createTournamentGame(@PathVariable String tournamentId, @RequestBody LeagueService.GameInput input, Principal user) {
+        league.saveGame(tournamentScheduler(user, tournamentId, input, null).leagueId(), tournamentId, null, input);
     }
 
     @PostMapping("/leagues")
@@ -230,7 +252,7 @@ public class LeagueController {
     public void createGame(@PathVariable String leagueId, @RequestBody LeagueService.GameInput input, Principal user) {
         league.requireLeague(leagueId);
         leagueCommissioner(user, leagueId);
-        league.saveGame(leagueId, null, input);
+        league.saveGame(leagueId, null, null, input);
     }
 
     @PostMapping("/games/{gameId}/scores")
@@ -252,9 +274,29 @@ public class LeagueController {
 
     @PutMapping("/games/{id}")
     public void editGame(@PathVariable String id, @RequestBody LeagueService.GameInput input, Principal user) {
-        String leagueId = league.requireGame(id).leagueId();
-        leagueCommissioner(user, leagueId);
-        league.saveGame(leagueId, id, input);
+        LeagueService.Game game = league.requireGame(id);
+        if (game.tournamentId() == null) {
+            leagueCommissioner(user, game.leagueId());
+        } else {
+            tournamentScheduler(user, game.tournamentId(), input, game.status());
+        }
+        league.saveGame(game.leagueId(), game.tournamentId(), id, input);
+    }
+
+    private TournamentService.Tournament manageableTournament(Principal user, String tournamentId) {
+        TournamentService.Tournament tournament = tournaments.require(tournamentId, user.getName());
+        if (!tournament.manageable()) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the tournament or league commissioner can do that.");
+        }
+        return tournament;
+    }
+
+    private TournamentService.Tournament tournamentScheduler(Principal user, String tournamentId, LeagueService.GameInput input, String currentStatus) {
+        TournamentService.Tournament tournament = manageableTournament(user, tournamentId);
+        if (("FINAL".equals(input.status()) || "FINAL".equals(currentStatus)) && !league.isLeagueCommissioner(user.getName(), tournament.leagueId())) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the league commissioner can record or change results.");
+        }
+        return tournament;
     }
 
     private void leagueCommissioner(Principal user, String leagueId) {

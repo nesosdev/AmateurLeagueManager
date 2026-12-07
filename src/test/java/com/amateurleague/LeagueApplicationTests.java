@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.net.*;
 import java.net.http.*;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,8 @@ class LeagueApplicationTests {
         db.update("DELETE FROM team_memberships");
         db.update("DELETE FROM score_submissions");
         db.update("DELETE FROM games");
+        db.update("DELETE FROM tournament_teams");
+        db.update("DELETE FROM tournaments");
         db.update("DELETE FROM players");
         db.update("DELETE FROM teams");
         db.update("DELETE FROM leagues");
@@ -425,12 +428,12 @@ class LeagueApplicationTests {
     @Test
     void standingsExcludeTournamentAndUnplayedGamesAndRecalculateCorrections() {
         db.update("DELETE FROM games");
-        league.saveGame("oakwood", null, game("wolves", "bears", "REGULAR", "FINAL", 14, 7));
+        league.saveGame("oakwood", null, null, game("wolves", "bears", "REGULAR", "FINAL", 14, 7));
         String id = league.games("oakwood").getFirst().id();
-        league.saveGame("oakwood", null, game("wolves", "hawks", "REGULAR", "FINAL", 0, 0));
-        league.saveGame("oakwood", null, game("wolves", "tigers", "SEMIFINAL", "FINAL", 21, 7));
-        league.saveGame("oakwood", null, game("wolves", "falcons", "REGULAR", "POSTPONED", 100, 0));
-        league.saveGame("oakwood", null, game("wolves", "mustangs", "REGULAR", "CANCELLED", 100, 0));
+        league.saveGame("oakwood", null, null, game("wolves", "hawks", "REGULAR", "FINAL", 0, 0));
+        league.saveGame("oakwood", "oakwood-cup", null, game("wolves", "tigers", "SEMIFINAL", "FINAL", 21, 7));
+        league.saveGame("oakwood", null, null, game("wolves", "falcons", "REGULAR", "POSTPONED", 100, 0));
+        league.saveGame("oakwood", null, null, game("wolves", "mustangs", "REGULAR", "CANCELLED", 100, 0));
         var s = league
             .standings("oakwood")
             .stream()
@@ -442,7 +445,7 @@ class LeagueApplicationTests {
         assertEquals(1, s.ties());
         assertEquals(.75, s.percentage());
         assertEquals(14, s.pointsFor());
-        league.saveGame("oakwood", id, game("wolves", "bears", "REGULAR", "FINAL", 7, 14));
+        league.saveGame("oakwood", null, id, game("wolves", "bears", "REGULAR", "FINAL", 7, 14));
         s = league
             .standings("oakwood")
             .stream()
@@ -463,23 +466,23 @@ class LeagueApplicationTests {
 
     @Test
     void invalidGamesAndDuplicateJerseyNumbersAreRejected() {
-        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "wolves", "REGULAR", "FINAL", 7, 0)));
-        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "bears", "REGULAR", "FINAL", null, 0)));
-        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "bears", "REGULAR", "FINAL", -1, 0)));
-        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "bears", "SEMIFINAL", "FINAL", 7, 7)));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, null, game("wolves", "wolves", "REGULAR", "FINAL", 7, 0)));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, null, game("wolves", "bears", "REGULAR", "FINAL", null, 0)));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, null, game("wolves", "bears", "REGULAR", "FINAL", -1, 0)));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", "oakwood-cup", null, game("wolves", "bears", "SEMIFINAL", "FINAL", 7, 7)));
         assertThrows(ResponseStatusException.class, () -> league.addPlayer("wolves", new LeagueService.PlayerInput("New QB", "QB", 7)));
         assertThrows(ResponseStatusException.class, () -> league.createTeam("oakwood", new LeagueService.TeamInput("lakewood wolves", "LW", "#123456", "Rudra")));
     }
 
     @Test
     void tournamentRequiresDistinctSemifinalTeamsAndActualWinners() {
-        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "bears", "CHAMPIONSHIP", "SCHEDULED", null, null)));
-        league.saveGame("oakwood", null, game("wolves", "bears", "SEMIFINAL", "FINAL", 21, 7));
-        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "hawks", "SEMIFINAL", "FINAL", 21, 7)));
-        league.saveGame("oakwood", null, game("hawks", "tigers", "SEMIFINAL", "FINAL", 14, 7));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", "oakwood-cup", null, game("wolves", "bears", "CHAMPIONSHIP", "SCHEDULED", null, null)));
+        league.saveGame("oakwood", "oakwood-cup", null, game("wolves", "bears", "SEMIFINAL", "FINAL", 21, 7));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", "oakwood-cup", null, game("wolves", "hawks", "SEMIFINAL", "FINAL", 21, 7)));
+        league.saveGame("oakwood", "oakwood-cup", null, game("hawks", "tigers", "SEMIFINAL", "FINAL", 14, 7));
         var finalInput = new LeagueService.GameInput("wolves", "hawks", "2026-11-28T18:00", "Test field", 9, "CHAMPIONSHIP", "FINAL", 28, 21);
-        league.saveGame("oakwood", null, finalInput);
-        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, finalInput));
+        league.saveGame("oakwood", "oakwood-cup", null, finalInput);
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", "oakwood-cup", null, finalInput));
         assertEquals(
             1,
             league
@@ -597,5 +600,104 @@ class LeagueApplicationTests {
         assertEquals(201, post("/leagues/oakwood/requests", Map.of("teamId", teamId)).statusCode());
         login("rudra@example.com");
         assertEquals(400, post("/leagues/oakwood/requests", Map.of("teamId", "wolves")).statusCode());
+    }
+
+    Map<String, Object> tournament(String name, String... teamIds) {
+        return Map.of("name", name, "season", "Fall 2026", "teamIds", List.of(teamIds));
+    }
+
+    JsonNode tournamentNamed(String name) throws Exception {
+        for (JsonNode t : state("oakwood").get("tournaments")) {
+            if (t.get("name").asString().equals(name)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void anyAccountCanCreateATournamentThatAwaitsLeagueApproval() throws Exception {
+        getSession();
+        assertEquals(401, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "tigers")).statusCode());
+        account("organizer@test.local");
+        account("other@test.local");
+        login("organizer@test.local");
+        var blank = post("/leagues/oakwood/tournaments", tournament(" ", "wolves", "bears", "hawks", "tigers"));
+        assertEquals(400, blank.statusCode());
+        assertEquals("Tournament name is required (maximum 60 characters).", json.readTree(blank.body()).get("message").asString());
+        assertEquals(400, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks")).statusCode());
+        assertEquals(400, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "hawks")).statusCode());
+        assertEquals(400, post("/leagues/oakwood/tournaments", tournament("oakwood cup", "wolves", "bears", "hawks", "tigers")).statusCode());
+        assertEquals(404, post("/leagues/missing/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "tigers")).statusCode());
+        assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "tigers")).statusCode());
+        var created = tournamentNamed("Spring Classic");
+        assertEquals("PENDING", created.get("status").asString());
+        assertEquals("Fall 2026", created.get("season").asString());
+        assertEquals("Test", created.get("commissioner").asString());
+        assertTrue(created.get("manageable").asBoolean());
+        assertEquals(4, created.get("teamIds").size());
+        assertFalse(tournamentNamed("Oakwood Cup").get("manageable").asBoolean());
+        String id = created.get("id").asString();
+        assertEquals(400, post("/tournaments/" + id + "/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        login("other@test.local");
+        assertNull(tournamentNamed("Spring Classic"));
+        login("rudra@example.com");
+        assertEquals("PENDING", tournamentNamed("Spring Classic").get("status").asString());
+        assertTrue(tournamentNamed("Spring Classic").get("manageable").asBoolean());
+    }
+
+    @Test
+    void tournamentCommissionersScheduleMatchesThatReachTeamSchedules() throws Exception {
+        account("organizer@test.local");
+        login("organizer@test.local");
+        assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "tigers")).statusCode());
+        String id = tournamentNamed("Spring Classic").get("id").asString();
+        db.update("UPDATE tournaments SET status = 'APPROVED' WHERE id = ?", id);
+        assertEquals(400, post("/tournaments/" + id + "/games", game("wolves", "falcons", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        assertEquals(400, post("/tournaments/" + id + "/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
+        assertEquals(403, post("/tournaments/oakwood-cup/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        assertEquals(404, post("/tournaments/missing/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        assertEquals(200, post("/tournaments/" + id + "/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        assertEquals(200, post("/tournaments/" + id + "/games", game("hawks", "tigers", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        assertEquals(400, post("/tournaments/" + id + "/games", game("wolves", "hawks", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        var match = league
+            .games("oakwood")
+            .stream()
+            .filter(g -> id.equals(g.tournamentId()) && g.homeId().equals("wolves"))
+            .findFirst()
+            .orElseThrow();
+        var result = json.writeValueAsString(game("wolves", "bears", "SEMIFINAL", "FINAL", 21, 14));
+        assertEquals(403, request("PUT", "/api/games/" + match.id(), result, "application/json", true).statusCode());
+        assertEquals(403, post("/tournaments/" + id + "/games", game("wolves", "bears", "CHAMPIONSHIP", "FINAL", 21, 14)).statusCode());
+        var postponed = json.writeValueAsString(game("wolves", "bears", "SEMIFINAL", "POSTPONED", null, null));
+        assertEquals(200, request("PUT", "/api/games/" + match.id(), postponed, "application/json", true).statusCode());
+        var regular = json.writeValueAsString(game("wolves", "hawks", "REGULAR", "FINAL", 7, 0));
+        assertEquals(403, request("PUT", "/api/games/week6-0", regular, "application/json", true).statusCode());
+        var schedule = state("oakwood").get("games");
+        long matches = 0;
+        for (JsonNode g : schedule) {
+            if (id.equals(g.get("tournamentId").asString()) && (g.get("homeId").asString().equals("bears") || g.get("awayId").asString().equals("bears"))) {
+                matches++;
+            }
+        }
+        assertEquals(1, matches);
+        login("rudra@example.com");
+        assertEquals(200, request("PUT", "/api/games/" + match.id(), result, "application/json", true).statusCode());
+        login("organizer@test.local");
+        assertEquals(403, request("PUT", "/api/games/" + match.id(), postponed, "application/json", true).statusCode());
+        login("rudra@example.com");
+        assertEquals(400, post("/leagues/oakwood/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        assertEquals(200, post("/tournaments/oakwood-cup/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+    }
+
+    @Test
+    void leagueCommissionerTournamentsAreApprovedRightAway() throws Exception {
+        login("rudra@example.com");
+        assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Commissioner Cup", "wolves", "bears", "hawks", "falcons")).statusCode());
+        assertEquals("APPROVED", tournamentNamed("Commissioner Cup").get("status").asString());
+        logout();
+        assertEquals("APPROVED", tournamentNamed("Commissioner Cup").get("status").asString());
+        assertFalse(tournamentNamed("Oakwood Cup").get("manageable").asBoolean());
+        assertFalse(tournamentNamed("Commissioner Cup").get("manageable").asBoolean());
     }
 }
