@@ -5,11 +5,11 @@
   import { app, myTeamId, refresh, toast } from "$lib/league.svelte";
   import Modals from "$lib/modals/Modals.svelte";
   import Overview from "$lib/pages/Overview.svelte";
-  import Playoffs from "$lib/pages/Playoffs.svelte";
   import Roster from "$lib/pages/Roster.svelte";
   import Schedule from "$lib/pages/Schedule.svelte";
   import Standings from "$lib/pages/Standings.svelte";
   import Teams from "$lib/pages/Teams.svelte";
+  import Tournaments from "$lib/pages/Tournaments.svelte";
   import JoinTeam from "$lib/pages/JoinTeam.svelte";
   import Leagues from "$lib/pages/Leagues.svelte";
   import { route } from "$lib/router.svelte";
@@ -20,7 +20,7 @@
     ["schedule", "Schedule"],
     ["teams", "Teams & rosters"],
     ["standings", "Standings"],
-    ["playoffs", "Playoffs"],
+    ["tournaments", "Tournaments"],
     ["leagues", "Leagues"],
     ...(myTeamId() ? ([["myteam", "My team"]] as [string, string][]) : []),
     ...(app.session.username ? ([["join", "Join a team"]] as [string, string][]) : []),
@@ -66,8 +66,8 @@
       <Teams />
     {:else if route.page === "standings"}
       <Standings />
-    {:else if route.page === "playoffs"}
-      <Playoffs />
+    {:else if route.page === "tournaments"}
+      <Tournaments />
     {:else if route.page === "leagues"}
       <Leagues />
     {:else if route.page === "join"}

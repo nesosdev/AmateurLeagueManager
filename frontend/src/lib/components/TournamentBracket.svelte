@@ -1,0 +1,63 @@
+<script lang="ts">
+  import type { Tournament } from "$lib/api";
+  import GameCard from "$lib/components/GameCard.svelte";
+  import StatusTag from "$lib/components/StatusTag.svelte";
+  import TeamBadge from "$lib/components/TeamBadge.svelte";
+  import { Button } from "$lib/components/ui/button";
+  import { app, openModal, teamName } from "$lib/league.svelte";
+
+  let { tournament }: { tournament: Tournament } = $props();
+
+  const games = $derived(app.league.games.filter((g) => g.tournamentId === tournament.id));
+  const semis = $derived(games.filter((g) => g.phase === "SEMIFINAL"));
+  const finals = $derived(games.filter((g) => g.phase === "CHAMPIONSHIP"));
+  const approved = $derived(tournament.status === "APPROVED");
+  const column = "grid content-start gap-[19px] [&>.mini-label]:px-[3px]";
+  const placeholder = "rounded-lg border border-dashed border-edge bg-sunken p-[30px] text-xs leading-[1.8] text-muted";
+</script>
+
+<section class="mb-[34px]" aria-label={tournament.name}>
+  <div class="mb-[26px] flex flex-wrap items-center justify-between gap-5 rounded-lg border border-edge bg-linear-[110deg] from-hero-from to-hero-to p-[25px] max-sm:p-5">
+    <div class="min-w-0">
+      <span class="flex items-center gap-2 mini-label"
+        >{tournament.season.toUpperCase()} TOURNAMENT {#if !approved}<StatusTag status={tournament.status} />{/if}</span
+      >
+      <h2 class="my-2 text-[31px] break-words">{tournament.name}</h2>
+      <p class="text-xs leading-[1.7] text-muted max-sm:text-[11px]">Run by {tournament.commissioner || "the league commissioner"}.</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        {#each tournament.teamIds as id (id)}
+          <a href="#team/{id}" aria-label={teamName(id)}><TeamBadge {id} size="small" /></a>
+        {/each}
+      </div>
+    </div>
+    {#if tournament.manageable && approved}
+      <Button onclick={() => openModal("tournament-game", tournament.id)}>＋ Add match</Button>
+    {/if}
+  </div>
+  {#if approved}
+    <div class="grid grid-cols-[1fr_55px_1fr] items-center gap-2.5 max-sm:grid-cols-1 max-sm:gap-[25px]">
+      <div class={column}>
+        <span class="mini-label">01 / SEMIFINALS</span>
+        {#each semis as g (g.id)}
+          <GameCard game={g} full />
+        {:else}
+          <div class={placeholder}>Semifinal 1<br />Matchup to be scheduled</div>
+          <div class={placeholder}>Semifinal 2<br />Matchup to be scheduled</div>
+        {/each}
+      </div>
+      <div class="border-t border-green-edge max-sm:hidden"></div>
+      <div class={column}>
+        <span class="mini-label">02 / CHAMPIONSHIP</span>
+        {#each finals as g (g.id)}
+          <GameCard game={g} full />
+        {:else}
+          <div class={placeholder}>The final matchup<br />Semifinal winners meet here once both results are final.</div>
+        {/each}
+      </div>
+    </div>
+  {:else if tournament.status === "PENDING"}
+    <p class="text-xs text-muted">Waiting for the league commissioner to approve it. Matches can be scheduled after approval.</p>
+  {:else}
+    <p class="text-xs text-muted">The league commissioner denied this tournament.</p>
+  {/if}
+</section>

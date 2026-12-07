@@ -18,7 +18,7 @@
     schedule: CalendarDays,
     teams: Users,
     standings: ChartColumn,
-    playoffs: Trophy,
+    tournaments: Trophy,
     leagues: Flag,
     myteam: Shirt,
     join: Users,

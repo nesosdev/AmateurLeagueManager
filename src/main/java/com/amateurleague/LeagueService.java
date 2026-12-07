@@ -33,6 +33,7 @@ public class LeagueService {
     public record Game(
         String id,
         String leagueId,
+        @Schema(types = { "string", "null" }) String tournamentId,
         String homeId,
         String awayId,
         String kickoff,
@@ -232,6 +233,7 @@ public class LeagueService {
         return new Game(
             r.getString("id"),
             r.getString("league_id"),
+            r.getString("tournament_id"),
             r.getString("home_id"),
             r.getString("away_id"),
             r.getString("kickoff"),
@@ -567,7 +569,7 @@ public class LeagueService {
     }
 
     @Transactional
-    public void saveGame(String leagueId, String id, GameInput input) {
+    public void saveGame(String leagueId, String tournamentId, String id, GameInput input) {
         if (!leagueId.equals(requireTeam(input.homeId()).leagueId()) || !leagueId.equals(requireTeam(input.awayId()).leagueId())) {
             fail("Both teams must be in this league.");
         }
@@ -587,6 +589,12 @@ public class LeagueService {
         if (!Set.of("REGULAR", "SEMIFINAL", "CHAMPIONSHIP").contains(Objects.toString(input.phase(), ""))) {
             fail("Choose a valid competition stage.");
         }
+        if (input.phase().equals("REGULAR") != (tournamentId == null)) {
+            fail(tournamentId == null ? "Schedule semifinals and championships from the tournament." : "Tournament matches are semifinals or a championship.");
+        }
+        if (tournamentId != null) {
+            requireTournamentTeams(tournamentId, input.homeId(), input.awayId());
+        }
         if (!Set.of("SCHEDULED", "FINAL", "POSTPONED", "CANCELLED").contains(Objects.toString(input.status(), ""))) {
             fail("Choose a valid game status.");
         }
@@ -605,16 +613,17 @@ public class LeagueService {
         List<Game> proposed = new ArrayList<>(
             games(leagueId)
                 .stream()
-                .filter(g -> !g.id().equals(id))
+                .filter(g -> !g.id().equals(id) && Objects.equals(g.tournamentId(), tournamentId))
                 .toList()
         );
-        proposed.add(new Game(id == null ? "new" : id, leagueId, input.homeId(), input.awayId(), kickoff, location, input.week(), input.phase(), input.status(), home, away));
+        proposed.add(new Game(id == null ? "new" : id, leagueId, tournamentId, input.homeId(), input.awayId(), kickoff, location, input.week(), input.phase(), input.status(), home, away));
         validateTournament(proposed);
         if (id == null) {
             db.update(
-                "INSERT INTO games (id, league_id, home_id, away_id, kickoff, location, week, phase, status, home_score, away_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO games (id, league_id, tournament_id, home_id, away_id, kickoff, location, week, phase, status, home_score, away_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 UUID.randomUUID().toString(),
                 leagueId,
+                tournamentId,
                 input.homeId(),
                 input.awayId(),
                 kickoff,
@@ -645,6 +654,15 @@ public class LeagueService {
         }
     }
 
+    private void requireTournamentTeams(String tournamentId, String homeId, String awayId) {
+        if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE id = ? AND status = 'APPROVED'", Integer.class, tournamentId) == 0) {
+            fail("Matches can be scheduled once the league commissioner approves the tournament.");
+        }
+        if (db.queryForObject("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id = ? AND team_id IN (?, ?)", Integer.class, tournamentId, homeId, awayId) < 2) {
+            fail("Both teams must be in this tournament.");
+        }
+    }
+
     private void validateTournament(List<Game> proposed) {
         List<Game> semifinals = proposed
             .stream()
@@ -655,7 +673,7 @@ public class LeagueService {
             .filter(g -> g.phase().equals("CHAMPIONSHIP") && !g.status().equals("CANCELLED"))
             .toList();
         if (semifinals.size() > 2 || championships.size() > 1) {
-            fail("The cup has two semifinals and one championship. Edit an existing game instead.");
+            fail("A tournament has two semifinals and one championship. Edit an existing game instead.");
         }
         Set<String> entrants = new HashSet<>();
         for (Game g : semifinals) {
@@ -681,14 +699,14 @@ public class LeagueService {
         }
     }
 
-    private String text(String value, String label, int max) {
+    static String text(String value, String label, int max) {
         if (value == null || value.isBlank() || value.strip().length() > max) {
             fail(label + " is required (maximum " + max + " characters).");
         }
         return value.strip();
     }
 
-    private void fail(String message) {
+    static void fail(String message) {
         throw new ResponseStatusException(BAD_REQUEST, message);
     }
 }

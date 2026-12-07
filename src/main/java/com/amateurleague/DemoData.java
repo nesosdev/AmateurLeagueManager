@@ -83,6 +83,10 @@ public class DemoData implements CommandLineRunner {
                 );
             }
         }
+        db.update("MERGE INTO tournaments (id, league_id, name, season, status, created_at) KEY (id) VALUES ('oakwood-cup', 'oakwood', 'Oakwood Cup', 'Fall 2026', 'APPROVED', ?)", now());
+        for (String team : new String[] { "wolves", "bears", "hawks", "tigers" }) {
+            db.update("MERGE INTO tournament_teams (tournament_id, team_id) KEY (tournament_id, team_id) VALUES ('oakwood-cup', ?)", team);
+        }
         game("week6-0", "wolves", "hawks", "2026-11-06T19:00", 6, "REGULAR", "SCHEDULED", null, null);
         game("week6-1", "bears", "tigers", "2026-11-07T13:00", 6, "REGULAR", "SCHEDULED", null, null);
         game("week6-2", "mustangs", "falcons", "2026-11-07T15:00", 6, "REGULAR", "SCHEDULED", null, null);

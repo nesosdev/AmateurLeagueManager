@@ -20,7 +20,7 @@ The interface takes inspiration from fantasy-football dashboards: dark surfaces,
 - Team pages show league rank, season record, and season activity. Postponed games count as remaining; cancelled games do not.
 - Accounts can send join requests and view pending, approved, or denied history. Assigned managers see incoming pending requests and approve or deny them; an approved participant is added to the roster with a position and jersey number.
 - Automatic regular-season standings calculated from final results.
-- One four-team postseason cup with two semifinals and one championship. Matchups and advancement are entered manually.
+- Tournaments: any signed-in account can create one in a league with four of its teams and becomes its tournament commissioner. Each has two semifinals and one championship, entered manually. Tournaments from anyone other than the league commissioner wait for approval before matches can be scheduled; approved matches appear on team and league schedules.
 - Local database persistence across restarts.
 
 The first launch seeds a **fictional Oakwood Football league** with six teams, 36 players, 15 completed games, and three upcoming games. This is sample data, not a live sports feed.
@@ -181,9 +181,9 @@ Linked participants can request to leave from their team page. The assigned mana
 - Win percentage is `(wins + 0.5 × ties) / games played`. Teams with no games show `.000`.
 - Standings sort by win percentage, then point differential. Exact ties use a stable team-ID order for display; this is not an official playoff seeding rule.
 - Correcting a score recalculates standings; totals are derived rather than separately stored.
-- The cup has at most two active semifinals with four distinct teams and one active championship. Tournament games cannot end tied.
+- Each tournament has at most two active semifinals with four distinct teams and one active championship. Tournament games cannot end tied.
 - Both semifinal results must be final before the commissioner manually schedules the championship between their winners. Its kickoff must be after both semifinals.
-- Cancel the championship before changing a semifinal winner. Cancelled cup games do not reserve a bracket slot.
+- Cancel the championship before changing a semifinal winner. Cancelled tournament games do not reserve a bracket slot.
 - Jersey numbers range from 0 through 99 and must be unique within a roster.
 
 ## Data and project structure
@@ -193,7 +193,7 @@ src/main/java/com/amateurleague/
   LeagueApplication.java    Application entry point
   SecurityConfig.java       Developer accounts and session security
   LeagueController.java     HTTP endpoints and role checks
-  LeagueService.java        Validation, SQL queries, standings, cup rules
+  LeagueService.java        Validation, SQL queries, standings, tournament rules
   DemoData.java             Fictional season seeded only into an empty database
 src/main/resources/
   application.properties   Local server and database configuration
