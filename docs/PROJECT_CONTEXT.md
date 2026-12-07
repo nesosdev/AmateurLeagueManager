@@ -38,6 +38,7 @@ Accounts live in the `users` table. People sign up with name, email, and passwor
 - Fictional Oakwood Football sample season with six teams and basic player rosters.
 - Standings derive from final regular-season results; ties count as half a win. Tournament results do not affect regular-season standings.
 - A four-team cup with two semifinals and one championship. The commissioner schedules the championship between the semifinal winners.
+- A manager enters a leagueless team into a league from the Leagues page (`POST /api/leagues/{id}/requests`). A team has at most one pending league request, and its manager can withdraw it (`DELETE /api/league-requests/{id}`). The session (`GET /api/session`) carries `leagueRequests` for the teams the account manages, so the Leagues page and the team page show each request's status.
 - Team names stay unique across all leagues (the original `teams.name` constraint).
 - Leagueless teams are managed by their own manager in the UI; the server also lets global commissioners act on them.
 - The frontend remembers the league being viewed in `localStorage` and loads it with `GET /api/state?league=<id>`; the sidebar card and the Leagues page switch leagues, and opening a team's page switches to that team's league. All teams and players are returned; games, standings, and score submissions are scoped to the league. Developer accounts and their team assignments are seeded demo data; accounts become managers by creating a team or being assigned by the commissioner, and managers or the commissioner link roster entries in the app.
