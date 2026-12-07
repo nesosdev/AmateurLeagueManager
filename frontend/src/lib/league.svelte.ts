@@ -8,7 +8,7 @@ export const app = $state<{
 }>({
   status: "loading",
   league: {
-    current: { id: "", name: "", sport: "", season: "", commissioner: "", teamCount: 0 },
+    current: { id: "", name: "", sport: "", season: "", commissioner: "", teamCount: 0, inviteOnly: false },
     commissioner: false,
     leagues: [],
     teams: [],
@@ -18,6 +18,7 @@ export const app = $state<{
     scoreSubmissions: [],
     tournaments: [],
     teamRequests: [],
+    inviteCode: null,
   },
   session: {
     username: "",

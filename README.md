@@ -15,7 +15,7 @@ The interface takes inspiration from fantasy-football dashboards: dark surfaces,
 - Responsive layouts for desktop and phone browsers.
 - Account sign-up with email verification, and roles that come from what each account manages or plays for.
 - League commissioner tools to add teams to their league, add/remove roster entries, schedule games, reschedule games, mark postponements/cancellations, and record or correct scores.
-- Any signed-in account can create a team and becomes its manager. The team starts without a league; its manager asks to enter it into a league from the Leagues page and follows the request there. The league commissioner approves or denies it on the **Requests** page. Managers edit their own team's name, abbreviation, and color, add/remove players, and link roster entries to accounts.
+- Any signed-in account can create a team and becomes its manager. The team starts without a league; its manager asks to enter it into a league from the Leagues page and follows the request there. The league commissioner approves or denies it on the **Requests** page. A commissioner can make a league private: it disappears from the Leagues page search, and teams join through the invite link shown on its card. Managers edit their own team's name, abbreviation, and color, add/remove players, and link roster entries to accounts.
 - In-app notifications: the bell in the header lists decisions on your requests, links to what changed, and marks them read.
 - Read-only league, roster, and schedule access for players and visitors.
 - Team pages show league rank, season record, and season activity. Postponed games count as remaining; cancelled games do not.
