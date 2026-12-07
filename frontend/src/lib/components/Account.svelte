@@ -2,10 +2,10 @@
   import { api, apiBlob } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
   import { titleCase } from "$lib/format";
-  import { app, openModal, refresh, showToast, teamName } from "$lib/league.svelte";
+  import { app, commissioner, openModal, refresh, showToast, teamName } from "$lib/league.svelte";
 
   const accountRole = () => {
-    if (app.session.commissioner) {
+    if (commissioner()) {
       return "Commissioner";
     }
 

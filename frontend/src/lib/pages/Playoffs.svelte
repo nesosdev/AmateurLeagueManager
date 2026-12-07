@@ -2,7 +2,7 @@
   import GameCard from "$lib/components/GameCard.svelte";
   import PageHeading from "$lib/components/PageHeading.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { app, commissioner, openModal } from "$lib/league.svelte";
+  import { app, canSchedule, openModal } from "$lib/league.svelte";
 
   const semis = $derived(app.league.games.filter((g) => g.phase === "SEMIFINAL"));
   const finals = $derived(app.league.games.filter((g) => g.phase === "CHAMPIONSHIP"));
@@ -10,9 +10,9 @@
   const placeholder = "rounded-lg border border-dashed border-edge bg-sunken p-[30px] text-xs leading-[1.8] text-muted";
 </script>
 
-<PageHeading eyebrow="ONE SEASON. ONE CHAMPION." title="The Oakwood Cup" description="Your neighborhood’s postseason tournament.">
+<PageHeading eyebrow="ONE SEASON. ONE CHAMPION." title="{app.league.current.name} Cup" description="Your neighborhood’s postseason tournament.">
   {#snippet action()}
-    {#if commissioner()}
+    {#if canSchedule()}
       <Button onclick={() => openModal("tournament-game")}>＋ Add cup game</Button>
     {/if}
   {/snippet}
@@ -20,7 +20,7 @@
 
 <section class="mb-[26px] flex items-center justify-between gap-5 rounded-lg border border-edge bg-linear-[110deg] from-hero-from to-hero-to p-[25px] max-sm:p-5">
   <div>
-    <span class="mini-label">FALL 2026 TOURNAMENT</span>
+    <span class="mini-label">{app.league.current.season.toUpperCase()} TOURNAMENT</span>
     <h2 class="my-2 text-[31px]">The road to the cup starts here.</h2>
     <p class="text-xs leading-[1.7] text-muted max-sm:text-[11px]">
       Four teams. Two semifinals. One neighborhood champion.<br />The commissioner selects the teams, schedules each round, and advances the winners manually.

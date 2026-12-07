@@ -41,8 +41,8 @@
 
 <section class={panel}>
   <div class={panelHeader}>
-    <h2>Fall 2026 standings</h2>
-    <span class="mini-label">{app.league.teams.length} TEAMS</span>
+    <h2>{app.league.current.season} standings</h2>
+    <span class="mini-label">{app.league.standings.length} TEAMS</span>
   </div>
   <StandingsTable />
   <div class={tableFooter}>WIN % = (wins + 0.5 ties) / games played. Tiebreak: point differential. Equal records and differential use a stable team-ID order, not an official playoff seed. Tournament results are excluded.</div>

@@ -36,7 +36,7 @@ public class JoinRequestService {
             AND NOT EXISTS (SELECT 1 FROM team_join_requests r JOIN users u ON u.id = r.user_id WHERE r.team_id = t.id AND u.email = ? AND r.status = 'PENDING')
             ORDER BY t.name
             """,
-            (r, n) -> new LeagueService.Team(r.getString("id"), r.getString("name"), r.getString("abbreviation"), r.getString("color"), r.getString("manager")),
+            LeagueService::mapTeam,
             email,
             email,
             email

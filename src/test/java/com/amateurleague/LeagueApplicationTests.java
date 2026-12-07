@@ -41,8 +41,9 @@ class LeagueApplicationTests {
         db.update("DELETE FROM score_submissions");
         db.update("DELETE FROM games");
         db.update("DELETE FROM players");
-        db.update("DELETE FROM users");
         db.update("DELETE FROM teams");
+        db.update("DELETE FROM leagues");
+        db.update("DELETE FROM users");
         demo.run();
         client = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
     }
@@ -89,6 +90,16 @@ class LeagueApplicationTests {
         return request("POST", "/api" + path, json.writeValueAsString(input), "application/json", true);
     }
 
+    JsonNode state(String leagueId) throws Exception {
+        return json.readTree(request("GET", "/api/state?league=" + leagueId, null, null, false).body());
+    }
+
+    String createLeague(String name) throws Exception {
+        var response = post("/leagues", Map.of("name", name, "sport", "Soccer", "season", "Spring 2027"));
+        assertEquals(200, response.statusCode());
+        return json.readTree(response.body()).get("id").asString();
+    }
+
     LeagueService.GameInput game(String home, String away, String stage, String state, Integer hs, Integer as) {
         return new LeagueService.GameInput(home, away, "2026-11-21T18:00", "Test field", 8, stage, state, hs, as);
     }
@@ -98,9 +109,9 @@ class LeagueApplicationTests {
         assertEquals(200, request("GET", "/", null, null, false).statusCode());
         assertEquals(200, request("GET", "/api/state", null, null, false).statusCode());
         getSession();
-        assertEquals(401, post("/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
+        assertEquals(401, post("/leagues/oakwood/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
         login("rudra@example.com");
-        assertEquals(403, request("POST", "/api/games", "{}", "application/json", false).statusCode());
+        assertEquals(403, request("POST", "/api/leagues/oakwood/games", "{}", "application/json", false).statusCode());
     }
 
     void joinAccounts() {
@@ -287,7 +298,7 @@ class LeagueApplicationTests {
         assertFalse(getSession().get("commissioner").asBoolean());
         assertEquals("wolves", membership().get("teamId").asString());
         assertEquals("MANAGER", membership().get("role").asString());
-        assertEquals(403, post("/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
+        assertEquals(403, post("/leagues/oakwood/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
         assertEquals(403, post("/teams/bears/players", Map.of("name", "Test Player", "position", "QB", "number", 99)).statusCode());
         assertEquals(200, post("/teams/wolves/players", Map.of("name", "Test Player", "position", "QB", "number", 99)).statusCode());
         assertEquals(403, request("PUT", "/api/teams/wolves/manager", assign, "application/json", true).statusCode());
@@ -316,14 +327,12 @@ class LeagueApplicationTests {
         assertEquals(401, post("/teams", team).statusCode());
         account("captain@test.local");
         login("captain@test.local");
-        assertEquals(200, post("/teams", team).statusCode());
-        var created = league
-            .teams()
-            .stream()
-            .filter(t -> t.name().equals("Test Owls"))
-            .findFirst()
-            .orElseThrow();
+        var response = post("/teams", team);
+        assertEquals(200, response.statusCode());
+        var created = league.requireTeam(json.readTree(response.body()).get("id").asString());
+        assertEquals("Test Owls", created.name());
         assertEquals("Test", created.manager());
+        assertNull(created.leagueId());
         assertEquals(created.id(), membership().get("teamId").asString());
         assertEquals("MANAGER", membership().get("role").asString());
         assertFalse(getSession().get("commissioner").asBoolean());
@@ -342,18 +351,18 @@ class LeagueApplicationTests {
     void commissionerCanCreateTeamsScheduleAndCorrectResults() throws Exception {
         login("lucas@example.com");
         var team = Map.of("name", "Test Owls", "abbreviation", "TO", "color", "#123456", "manager", "Test");
-        assertEquals(200, post("/teams", team).statusCode());
+        assertEquals(200, post("/leagues/oakwood/teams", team).statusCode());
         assertEquals(7, league.teams().size());
         assertEquals("hawks", membership().get("teamId").asString());
-        assertEquals(200, post("/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
-        var g = league.games().getLast();
+        assertEquals(200, post("/leagues/oakwood/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
+        var g = league.games("oakwood").getLast();
         assertNull(g.homeScore());
         var finalScore = json.writeValueAsString(game("wolves", "bears", "REGULAR", "FINAL", 0, 0));
         assertEquals(200, request("PUT", "/api/games/" + g.id(), finalScore, "application/json", true).statusCode());
         assertEquals(
             1,
             league
-                .standings()
+                .standings("oakwood")
                 .stream()
                 .filter(s -> s.teamId().equals("wolves"))
                 .findFirst()
@@ -415,14 +424,14 @@ class LeagueApplicationTests {
     @Test
     void standingsExcludeTournamentAndUnplayedGamesAndRecalculateCorrections() {
         db.update("DELETE FROM games");
-        league.saveGame(null, game("wolves", "bears", "REGULAR", "FINAL", 14, 7));
-        String id = league.games().getFirst().id();
-        league.saveGame(null, game("wolves", "hawks", "REGULAR", "FINAL", 0, 0));
-        league.saveGame(null, game("wolves", "tigers", "SEMIFINAL", "FINAL", 21, 7));
-        league.saveGame(null, game("wolves", "falcons", "REGULAR", "POSTPONED", 100, 0));
-        league.saveGame(null, game("wolves", "mustangs", "REGULAR", "CANCELLED", 100, 0));
+        league.saveGame("oakwood", null, game("wolves", "bears", "REGULAR", "FINAL", 14, 7));
+        String id = league.games("oakwood").getFirst().id();
+        league.saveGame("oakwood", null, game("wolves", "hawks", "REGULAR", "FINAL", 0, 0));
+        league.saveGame("oakwood", null, game("wolves", "tigers", "SEMIFINAL", "FINAL", 21, 7));
+        league.saveGame("oakwood", null, game("wolves", "falcons", "REGULAR", "POSTPONED", 100, 0));
+        league.saveGame("oakwood", null, game("wolves", "mustangs", "REGULAR", "CANCELLED", 100, 0));
         var s = league
-            .standings()
+            .standings("oakwood")
             .stream()
             .filter(row -> row.teamId().equals("wolves"))
             .findFirst()
@@ -432,9 +441,9 @@ class LeagueApplicationTests {
         assertEquals(1, s.ties());
         assertEquals(.75, s.percentage());
         assertEquals(14, s.pointsFor());
-        league.saveGame(id, game("wolves", "bears", "REGULAR", "FINAL", 7, 14));
+        league.saveGame("oakwood", id, game("wolves", "bears", "REGULAR", "FINAL", 7, 14));
         s = league
-            .standings()
+            .standings("oakwood")
             .stream()
             .filter(row -> row.teamId().equals("wolves"))
             .findFirst()
@@ -444,7 +453,7 @@ class LeagueApplicationTests {
         assertEquals(7, s.pointsFor());
         assertTrue(
             league
-                .games()
+                .games("oakwood")
                 .stream()
                 .filter(g -> !g.status().equals("FINAL"))
                 .allMatch(g -> g.homeScore() == null)
@@ -453,30 +462,97 @@ class LeagueApplicationTests {
 
     @Test
     void invalidGamesAndDuplicateJerseyNumbersAreRejected() {
-        assertThrows(ResponseStatusException.class, () -> league.saveGame(null, game("wolves", "wolves", "REGULAR", "FINAL", 7, 0)));
-        assertThrows(ResponseStatusException.class, () -> league.saveGame(null, game("wolves", "bears", "REGULAR", "FINAL", null, 0)));
-        assertThrows(ResponseStatusException.class, () -> league.saveGame(null, game("wolves", "bears", "REGULAR", "FINAL", -1, 0)));
-        assertThrows(ResponseStatusException.class, () -> league.saveGame(null, game("wolves", "bears", "SEMIFINAL", "FINAL", 7, 7)));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "wolves", "REGULAR", "FINAL", 7, 0)));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "bears", "REGULAR", "FINAL", null, 0)));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "bears", "REGULAR", "FINAL", -1, 0)));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "bears", "SEMIFINAL", "FINAL", 7, 7)));
         assertThrows(ResponseStatusException.class, () -> league.addPlayer("wolves", new LeagueService.PlayerInput("New QB", "QB", 7)));
-        assertThrows(ResponseStatusException.class, () -> league.createTeam(new LeagueService.TeamInput("lakewood wolves", "LW", "#123456", "Rudra")));
+        assertThrows(ResponseStatusException.class, () -> league.createTeam("oakwood", new LeagueService.TeamInput("lakewood wolves", "LW", "#123456", "Rudra")));
     }
 
     @Test
     void tournamentRequiresDistinctSemifinalTeamsAndActualWinners() {
-        assertThrows(ResponseStatusException.class, () -> league.saveGame(null, game("wolves", "bears", "CHAMPIONSHIP", "SCHEDULED", null, null)));
-        league.saveGame(null, game("wolves", "bears", "SEMIFINAL", "FINAL", 21, 7));
-        assertThrows(ResponseStatusException.class, () -> league.saveGame(null, game("wolves", "hawks", "SEMIFINAL", "FINAL", 21, 7)));
-        league.saveGame(null, game("hawks", "tigers", "SEMIFINAL", "FINAL", 14, 7));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "bears", "CHAMPIONSHIP", "SCHEDULED", null, null)));
+        league.saveGame("oakwood", null, game("wolves", "bears", "SEMIFINAL", "FINAL", 21, 7));
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, game("wolves", "hawks", "SEMIFINAL", "FINAL", 21, 7)));
+        league.saveGame("oakwood", null, game("hawks", "tigers", "SEMIFINAL", "FINAL", 14, 7));
         var finalInput = new LeagueService.GameInput("wolves", "hawks", "2026-11-28T18:00", "Test field", 9, "CHAMPIONSHIP", "FINAL", 28, 21);
-        league.saveGame(null, finalInput);
-        assertThrows(ResponseStatusException.class, () -> league.saveGame(null, finalInput));
+        league.saveGame("oakwood", null, finalInput);
+        assertThrows(ResponseStatusException.class, () -> league.saveGame("oakwood", null, finalInput));
         assertEquals(
             1,
             league
-                .games()
+                .games("oakwood")
                 .stream()
                 .filter(g -> g.phase().equals("CHAMPIONSHIP"))
                 .count()
         );
+    }
+
+    @Test
+    void anyAccountCanCreateALeagueAndBecomesItsCommissioner() throws Exception {
+        getSession();
+        assertEquals(401, post("/leagues", Map.of("name", "Northside Soccer", "sport", "Soccer", "season", "Spring 2027")).statusCode());
+        account("organizer@test.local");
+        login("organizer@test.local");
+        var blank = post("/leagues", Map.of("name", " ", "sport", "Soccer", "season", "Spring 2027"));
+        assertEquals(400, blank.statusCode());
+        assertEquals("League name is required (maximum 60 characters).", json.readTree(blank.body()).get("message").asString());
+        assertEquals(400, post("/leagues", Map.of("name", "Northside Soccer", "sport", "", "season", "Spring 2027")).statusCode());
+        assertEquals(1, league.leagues().size());
+        String id = createLeague("Northside Soccer");
+        assertEquals(400, post("/leagues", Map.of("name", "northside soccer", "sport", "Soccer", "season", "Fall 2027")).statusCode());
+        var state = state(id);
+        assertEquals("Northside Soccer", state.get("current").get("name").asString());
+        assertEquals("Soccer", state.get("current").get("sport").asString());
+        assertEquals("Spring 2027", state.get("current").get("season").asString());
+        assertEquals("Test", state.get("current").get("commissioner").asString());
+        assertTrue(state.get("commissioner").asBoolean());
+        assertEquals(0, state.get("games").size());
+        assertEquals(0, state.get("standings").size());
+        assertFalse(state("oakwood").get("commissioner").asBoolean());
+        assertEquals(2, state("oakwood").get("leagues").size());
+        assertEquals("oakwood", state("missing").get("current").get("id").asString());
+    }
+
+    @Test
+    void leagueCommissionersManageOnlyTheirOwnLeague() throws Exception {
+        account("organizer@test.local");
+        login("organizer@test.local");
+        String id = createLeague("Northside Soccer");
+        assertEquals(200, post("/leagues/" + id + "/teams", Map.of("name", "Northside Owls", "abbreviation", "NO", "color", "#123456", "manager", "Sam")).statusCode());
+        assertEquals(200, post("/leagues/" + id + "/teams", Map.of("name", "Northside Foxes", "abbreviation", "NF", "color", "#654321", "manager", "Ari")).statusCode());
+        assertEquals(403, post("/leagues/oakwood/teams", Map.of("name", "Oakwood Owls", "abbreviation", "OO", "color", "#123456", "manager", "Sam")).statusCode());
+        assertEquals(404, post("/leagues/missing/teams", Map.of("name", "Oakwood Owls", "abbreviation", "OO", "color", "#123456", "manager", "Sam")).statusCode());
+        var teams = league.teams(id);
+        assertEquals(2, teams.size());
+        String owls = teams.get(1).id();
+        String foxes = teams.get(0).id();
+        assertEquals(200, post("/leagues/" + id + "/games", game(owls, foxes, "REGULAR", "FINAL", 21, 14)).statusCode());
+        assertEquals(400, post("/leagues/" + id + "/games", game(owls, "wolves", "REGULAR", "SCHEDULED", null, null)).statusCode());
+        assertEquals(403, post("/leagues/oakwood/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
+        var edit = json.writeValueAsString(game("wolves", "hawks", "REGULAR", "FINAL", 7, 0));
+        assertEquals(403, request("PUT", "/api/games/week6-0", edit, "application/json", true).statusCode());
+        assertEquals(404, post("/leagues/missing/games", game(owls, foxes, "REGULAR", "SCHEDULED", null, null)).statusCode());
+        assertEquals(403, post("/teams/wolves/players", Map.of("name", "Test Player", "position", "QB", "number", 99)).statusCode());
+        var rename = json.writeValueAsString(Map.of("name", "Lakewood Timberwolves", "abbreviation", "LT", "color", "#123456", "manager", ""));
+        assertEquals(403, request("PUT", "/api/teams/wolves", rename, "application/json", true).statusCode());
+        var assign = json.writeValueAsString(Map.of("email", "organizer@test.local"));
+        assertEquals(403, request("PUT", "/api/teams/wolves/manager", assign, "application/json", true).statusCode());
+        db.update(
+            "INSERT INTO score_submissions (id, game_id, submitted_by, submitted_home_score, submitted_away_score, disputed_home_score, disputed_away_score, status, submitted_at) VALUES ('disputed', 'week6-0', 'rudra@example.com', 21, 14, 14, 21, 'DISPUTED', CURRENT_TIMESTAMP)"
+        );
+        assertEquals(403, post("/scores/disputed/resolve", Map.of("homeScore", 21, "awayScore", 14)).statusCode());
+        assertEquals(200, post("/teams/" + owls + "/players", Map.of("name", "Test Player", "position", "QB", "number", 99)).statusCode());
+        var state = state(id);
+        assertEquals(1, state.get("games").size());
+        assertEquals(2, state.get("standings").size());
+        assertEquals(owls, state.get("standings").get(0).get("teamId").asString());
+        assertEquals(2, state.get("current").get("teamCount").asInt());
+        assertEquals(6, state("oakwood").get("standings").size());
+        assertEquals(18, state("oakwood").get("games").size());
+        login("rudra@example.com");
+        assertTrue(state(id).get("commissioner").asBoolean());
+        assertEquals(200, post("/leagues/" + id + "/games", game(foxes, owls, "REGULAR", "SCHEDULED", null, null)).statusCode());
     }
 }

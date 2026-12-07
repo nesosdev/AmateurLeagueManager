@@ -6,7 +6,7 @@
   import StandingsTable from "$lib/components/StandingsTable.svelte";
   import TeamBadge from "$lib/components/TeamBadge.svelte";
   import { date, phaseName, time } from "$lib/format";
-  import { app, record, team } from "$lib/league.svelte";
+  import { app, leagueTeams, record, team } from "$lib/league.svelte";
   import { panel, panelHeader, tableFooter, upcomingList, upcomingRow } from "$lib/styles";
   import { cn } from "$lib/utils";
 
@@ -20,13 +20,13 @@
   const seasonStat = "[&_span]:text-[9px] [&_span]:text-muted [&_strong]:block [&_strong]:font-display [&_strong]:text-[27px] [&_strong]:font-semibold";
 </script>
 
-<PageHeading eyebrow="FALL 2026 / LEAGUE HUB" title="Your league. All here." description="The matchups, the moments, and the race to the top.">
+<PageHeading eyebrow="{app.league.current.season.toUpperCase()} / LEAGUE HUB" title="Your league. All here." description="The matchups, the moments, and the race to the top.">
   {#snippet action()}<ScheduleButton />{/snippet}
 </PageHeading>
 
 <div class="mb-3 flex items-center justify-between">
   <h2 class="font-sans text-xs font-semibold">Last time on the field</h2>
-  <span class="flex items-center gap-[7px] text-[10px] text-muted max-sm:text-[8px]"><span class="green-dot"></span> Sample season · {app.league.teams.length} neighborhood teams</span>
+  <span class="flex items-center gap-[7px] text-[10px] text-muted max-sm:text-[8px]"><span class="green-dot"></span> {app.league.current.name} · {leagueTeams().length} teams</span>
 </div>
 <div class="mb-[27px] grid grid-cols-3 gap-3 max-md:gap-2 max-sm:grid-cols-[repeat(3,minmax(0,1fr))] max-sm:gap-[7px]">
   {#each recent as g (g.id)}
@@ -85,11 +85,11 @@
       One neighborhood.<br />Plenty to play for.
     </h3>
     <p class="text-[11px] leading-[1.7] text-muted">
-      The regular season sets the stage.<br />The Oakwood Cup settles the score.
+      The regular season sets the stage.<br />Tournaments settle the score.
     </p>
     <div class="mt-[19px] grid grid-cols-3 border-t border-line pt-[15px]">
       <div class={seasonStat}>
-        <strong>{app.league.teams.length}</strong><span>TEAMS</span>
+        <strong>{leagueTeams().length}</strong><span>TEAMS</span>
       </div>
       <div class={seasonStat}>
         <strong>{finals.filter((g) => g.phase === "REGULAR").length}</strong><span>GAMES PLAYED</span>

@@ -7,6 +7,9 @@ export const app = $state<{
 }>({
   status: "loading",
   league: {
+    current: { id: "", name: "", sport: "", season: "", commissioner: "", teamCount: 0 },
+    commissioner: false,
+    leagues: [],
     teams: [],
     players: [],
     games: [],
@@ -23,24 +26,40 @@ export const app = $state<{
 });
 
 export async function refresh() {
-  const [league, session] = await Promise.all([api<LeagueState>("/state"), api<SessionInfo>("/session")]);
+  const leagueId = localStorage.getItem("league") ?? "";
+  const [league, session] = await Promise.all([api<LeagueState>(`/state?league=${encodeURIComponent(leagueId)}`), api<SessionInfo>("/session")]);
   useCsrfToken(session.csrf);
   app.league = league;
   app.session = session;
   app.status = "ready";
 }
 
+export const rememberLeague = (id: string) => localStorage.setItem("league", id);
+
+export async function selectLeague(id: string) {
+  rememberLeague(id);
+  try {
+    await refresh();
+  } catch (error) {
+    showToast((error as Error).message);
+  }
+}
+
 export const team = (id: string) => app.league.teams.find((t) => t.id === id);
 
 export const teamName = (id: string) => team(id)?.name ?? "";
 
-export const commissioner = () => app.session.commissioner;
+export const commissioner = () => app.league.commissioner;
+
+export const leagueTeams = () => app.league.teams.filter((t) => t.leagueId === app.league.current.id);
+
+export const canSchedule = () => commissioner() && leagueTeams().length > 1;
 
 export const managedTeamIds = () => app.session.memberships.filter((m) => m.role === "MANAGER").map((m) => m.teamId);
 
 export const myTeamId = () => app.session.memberships[0]?.teamId ?? "";
 
-export const canEditRoster = (id: string) => commissioner() || managedTeamIds().includes(id);
+export const canEditRoster = (id: string) => managedTeamIds().includes(id) || (commissioner() && team(id)?.leagueId === app.league.current.id);
 
 export const record = (id: string) => {
   const s = app.league.standings.find((s) => s.teamId === id);
@@ -60,7 +79,21 @@ export function showToast(message: string) {
 }
 
 export type ModalKind =
-  "login" | "new-game" | "edit-game" | "tournament-game" | "new-team" | "edit-team" | "new-player" | "remove-player" | "link-player-account" | "assign-team-manager" | "submit-score" | "dispute-score" | "confirm-score" | "resolve-score";
+  | "login"
+  | "new-league"
+  | "new-game"
+  | "edit-game"
+  | "tournament-game"
+  | "new-team"
+  | "edit-team"
+  | "new-player"
+  | "remove-player"
+  | "link-player-account"
+  | "assign-team-manager"
+  | "submit-score"
+  | "dispute-score"
+  | "confirm-score"
+  | "resolve-score";
 
 export const modal = $state({ kind: null as ModalKind | null, id: "" });
 

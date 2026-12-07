@@ -8,13 +8,16 @@
   import TeamLeaveRequests from "$lib/components/TeamLeaveRequests.svelte";
   import { Button } from "$lib/components/ui/button";
   import { positions } from "$lib/format";
-  import { app, canEditRoster, commissioner, filters, openModal, playerCount, record, team } from "$lib/league.svelte";
-  import { numeric, panel, table, teamCell, upcomingRow } from "$lib/styles";
+  import { app, canEditRoster, commissioner, filters, openModal, playerCount, record, selectLeague, team } from "$lib/league.svelte";
+  import { numeric, panel, table, teamCell, toolbar, toolbarField, upcomingRow } from "$lib/styles";
   import { cn } from "$lib/utils";
 
   let { id }: { id: string } = $props();
 
   const t = $derived(team(id));
+  const inCurrentLeague = $derived(t?.leagueId === app.league.current.id);
+  const teamLeague = $derived(app.league.leagues.find((l) => l.id === t?.leagueId));
+  const leagueLabel = $derived(teamLeague ? `${teamLeague.season} · ${teamLeague.name}` : "No league yet");
   const rank = $derived(app.league.standings.findIndex((s) => s.teamId === id) + 1);
   const teamGames = $derived(app.league.games.filter((g) => g.homeId === id || g.awayId === id));
   const seasonStatus = $derived.by(() => {
@@ -27,6 +30,11 @@
   });
   const roster = $derived(app.league.players.filter((p) => p.teamId === id && (filters.position === "ALL" || p.position === filters.position)));
   const positionOptions = [{ value: "ALL", label: "All positions" }, ...positions.map((p) => ({ value: p, label: p }))];
+  $effect(() => {
+    if (t?.leagueId && !inCurrentLeague) {
+      void selectLeague(t.leagueId);
+    }
+  });
   const initials = (name: string) =>
     name
       .split(" ")
@@ -50,7 +58,7 @@
         <Button onclick={() => openModal("new-player", id)}>＋ Add player</Button>
         <Button variant="secondary" onclick={() => openModal("edit-team", id)}>Edit team</Button>
       {/if}
-      {#if commissioner()}
+      {#if commissioner() && inCurrentLeague}
         <Button variant="secondary" onclick={() => openModal("assign-team-manager", id)}>Assign manager</Button>
       {/if}
     {/snippet}
@@ -59,7 +67,7 @@
   <div class="mb-[22px] flex flex-wrap items-center gap-[22px] rounded-[9px] border border-line bg-panel p-[26px] max-sm:gap-3.5 max-sm:px-[15px] max-sm:py-5">
     <TeamBadge {id} size="large" />
     <div class="min-w-0 flex-1">
-      <span class="mb-[7px] block mini-label">FALL 2026 · OAKWOOD FOOTBALL</span>
+      <span class="mb-[7px] block mini-label">{leagueLabel.toUpperCase()}</span>
       <h2 class="break-words max-sm:text-[24px]">{t.name}</h2>
       <p class="mt-1.5 text-xs text-muted max-sm:text-[10px]">
         Manager: {t.manager} · {playerCount(id)} players
@@ -91,8 +99,8 @@
     />
   {/key}
 
-  <div class="mb-[22px] flex flex-wrap items-center gap-2.5 max-sm:gap-[7px]">
-    <SelectField bind:value={filters.position} options={positionOptions} label="Filter roster by position" class="w-auto min-w-[150px] max-sm:max-w-full max-sm:min-w-0 max-sm:text-[11px]" />
+  <div class={toolbar}>
+    <SelectField bind:value={filters.position} options={positionOptions} label="Filter roster by position" class={toolbarField} />
     <span class="text-muted">{roster.length} players</span>
   </div>
 

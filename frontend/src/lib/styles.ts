@@ -18,3 +18,9 @@ export const numeric = "text-right tabular-nums";
 export const tableFooter = "border-t border-line px-5 py-3 text-[9px] text-muted max-sm:text-[8px]";
 
 export const teamCell = "flex items-center gap-[11px] max-sm:gap-2 [&_small]:mt-1 [&_small]:block [&_small]:text-[9px] [&_small]:text-dim [&_strong]:text-[11px] [&_strong]:font-semibold max-sm:[&_strong]:text-[10px]";
+
+export const toolbar = "mb-[22px] flex flex-wrap items-center gap-2.5 max-sm:gap-[7px]";
+
+export const toolbarField = "w-auto min-w-[150px] max-sm:max-w-full max-sm:min-w-0 max-sm:text-[11px]";
+
+export const card = "block rounded-[9px] border border-line bg-panel p-6 max-sm:p-5";
