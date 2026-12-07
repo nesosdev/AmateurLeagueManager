@@ -3,13 +3,12 @@
   import SelectField from "$lib/components/SelectField.svelte";
   import { Button } from "$lib/components/ui/button";
   import { titleCase } from "$lib/format";
-  import { app, refresh, requestableTeamIds, showToast, teamName } from "$lib/league.svelte";
+  import { act, app, requestableTeamIds, teamName } from "$lib/league.svelte";
 
   let { league }: { league: League } = $props();
 
   let teamId = $state("");
   let saving = $state(false);
-  let error = $state("");
 
   const history = $derived(app.session.leagueRequests.filter((r) => r.leagueId === league.id));
   const teamIds = $derived(requestableTeamIds());
@@ -18,17 +17,10 @@
 
   async function send(path: string, method: string, message: string, body?: object) {
     saving = true;
-    error = "";
-    try {
-      await api(path, method, body);
+    if (await act(() => api(path, method, body), message)) {
       teamId = "";
-      await refresh();
-      showToast(message);
-    } catch (cause) {
-      error = (cause as Error).message;
-    } finally {
-      saving = false;
     }
+    saving = false;
   }
 
   function submit(event: SubmitEvent) {
@@ -53,4 +45,3 @@
     <Button type="submit" size="small" disabled={!chosen || saving}>{teamIds.length === 1 ? `Enter ${teamName(chosen ?? "")}` : "Request to join"}</Button>
   </form>
 {/if}
-{#if error}<p role="alert" class="mt-2 text-[11px] text-error">{error}</p>{/if}

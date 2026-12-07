@@ -54,6 +54,10 @@ export const teamName = (id: string) => team(id)?.name ?? "";
 
 export const commissioner = () => app.league.commissioner;
 
+export const pendingTournaments = () => app.league.tournaments.filter((t) => t.status === "PENDING");
+
+export const pendingRequests = () => pendingTournaments().length;
+
 export const tournament = (id: string) => app.league.tournaments.find((t) => t.id === id);
 
 export const canManageGame = (game: Game) => commissioner() || (game.tournamentId !== null && game.status !== "FINAL" && (tournament(game.tournamentId)?.manageable ?? false));
@@ -87,6 +91,20 @@ export function showToast(message: string) {
   toast.message = message;
   toast.visible = true;
   toastTimer = setTimeout(() => (toast.visible = false), 3500);
+}
+
+export async function act(work: () => Promise<unknown>, message: string) {
+  try {
+    await work();
+  } catch (error) {
+    showToast((error as Error).message);
+    return false;
+  }
+  showToast(message);
+  await refresh().catch((error: unknown) => {
+    showToast((error as Error).message);
+  });
+  return true;
 }
 
 export type ModalKind =

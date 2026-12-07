@@ -652,7 +652,9 @@ class LeagueApplicationTests {
         login("organizer@test.local");
         assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "tigers")).statusCode());
         String id = tournamentNamed("Spring Classic").get("id").asString();
-        db.update("UPDATE tournaments SET status = 'APPROVED' WHERE id = ?", id);
+        login("rudra@example.com");
+        assertEquals(200, post("/tournaments/" + id + "/decision", Map.of("approve", true)).statusCode());
+        login("organizer@test.local");
         assertEquals(400, post("/tournaments/" + id + "/games", game("wolves", "falcons", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
         assertEquals(400, post("/tournaments/" + id + "/games", game("wolves", "bears", "REGULAR", "SCHEDULED", null, null)).statusCode());
         assertEquals(403, post("/tournaments/oakwood-cup/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
@@ -699,5 +701,37 @@ class LeagueApplicationTests {
         assertEquals("APPROVED", tournamentNamed("Commissioner Cup").get("status").asString());
         assertFalse(tournamentNamed("Oakwood Cup").get("manageable").asBoolean());
         assertFalse(tournamentNamed("Commissioner Cup").get("manageable").asBoolean());
+    }
+
+    @Test
+    void leagueCommissionersApproveOrDenyTournamentRequests() throws Exception {
+        account("organizer@test.local");
+        login("organizer@test.local");
+        assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "tigers")).statusCode());
+        assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Winter Bowl", "wolves", "bears", "hawks", "falcons")).statusCode());
+        String approved = tournamentNamed("Spring Classic").get("id").asString();
+        String denied = tournamentNamed("Winter Bowl").get("id").asString();
+        assertEquals(403, post("/tournaments/" + approved + "/decision", Map.of("approve", true)).statusCode());
+        login("rudra@example.com");
+        assertEquals(404, post("/tournaments/missing/decision", Map.of("approve", true)).statusCode());
+        assertEquals(400, post("/tournaments/" + approved + "/decision", Map.of()).statusCode());
+        assertEquals(200, post("/tournaments/" + approved + "/decision", Map.of("approve", true)).statusCode());
+        assertEquals(200, post("/tournaments/" + denied + "/decision", Map.of("approve", false)).statusCode());
+        assertEquals(409, post("/tournaments/" + denied + "/decision", Map.of("approve", true)).statusCode());
+        assertEquals(409, post("/tournaments/oakwood-cup/decision", Map.of("approve", false)).statusCode());
+        assertNull(tournamentNamed("Winter Bowl"));
+        logout();
+        assertEquals("APPROVED", tournamentNamed("Spring Classic").get("status").asString());
+        assertNull(tournamentNamed("Winter Bowl"));
+        login("organizer@test.local");
+        assertEquals("DENIED", tournamentNamed("Winter Bowl").get("status").asString());
+        assertEquals(400, post("/tournaments/" + denied + "/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        assertEquals(200, post("/tournaments/" + approved + "/games", game("wolves", "bears", "SEMIFINAL", "SCHEDULED", null, null)).statusCode());
+        assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Summer Slam", "wolves", "bears", "hawks", "tigers")).statusCode());
+        String pending = tournamentNamed("Summer Slam").get("id").asString();
+        account("rival@test.local");
+        login("rival@test.local");
+        createLeague("Northside Soccer");
+        assertEquals(403, post("/tournaments/" + pending + "/decision", Map.of("approve", true)).statusCode());
     }
 }

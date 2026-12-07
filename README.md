@@ -20,7 +20,7 @@ The interface takes inspiration from fantasy-football dashboards: dark surfaces,
 - Team pages show league rank, season record, and season activity. Postponed games count as remaining; cancelled games do not.
 - Accounts can send join requests and view pending, approved, or denied history. Assigned managers see incoming pending requests and approve or deny them; an approved participant is added to the roster with a position and jersey number.
 - Automatic regular-season standings calculated from final results.
-- Tournaments: any signed-in account can create one in a league with four of its teams and becomes its tournament commissioner. Each has two semifinals and one championship, entered manually. Tournaments from anyone other than the league commissioner wait for approval before matches can be scheduled; approved matches appear on team and league schedules.
+- Tournaments: any signed-in account can create one in a league with four of its teams and becomes its tournament commissioner. Each has two semifinals and one championship, entered manually. Tournaments from anyone other than the league commissioner wait for the league commissioner to approve or deny them on the **Requests** page before matches can be scheduled; approved matches appear on team and league schedules.
 - Local database persistence across restarts.
 
 The first launch seeds a **fictional Oakwood Football league** with six teams, 36 players, 15 completed games, and three upcoming games. This is sample data, not a live sports feed.

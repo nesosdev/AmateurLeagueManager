@@ -35,8 +35,8 @@ public class TournamentService {
     public List<Tournament> forLeague(String leagueId, String email, boolean leagueCommissioner) {
         return rows("t.league_id = ?", leagueId)
             .stream()
+            .filter(row -> row.status().equals("APPROVED") || email.equals(row.commissionerEmail()) || (leagueCommissioner && row.status().equals("PENDING")))
             .map(row -> tournament(row, leagueCommissioner || email.equals(row.commissionerEmail())))
-            .filter(t -> t.manageable() || t.status().equals("APPROVED"))
             .toList();
     }
 
@@ -68,6 +68,12 @@ public class TournamentService {
         return new Tournament(row.id(), row.leagueId(), row.name(), row.season(), row.commissioner(), row.status(), teamIds, manageable);
     }
 
+    public void decide(String id, boolean approve) {
+        if (db.update("UPDATE tournaments SET status = ? WHERE id = ? AND status = 'PENDING'", approve ? "APPROVED" : "DENIED", id) == 0) {
+            throw new ResponseStatusException(CONFLICT, "This tournament has already been reviewed. Refresh the page.");
+        }
+    }
+
     @Transactional
     public void create(String leagueId, TournamentInput input, String email) {
         league.requireLeague(leagueId);
@@ -77,7 +83,7 @@ public class TournamentService {
         if (new HashSet<>(teamIds).size() != TEAMS || teamIds.size() != TEAMS || teamIds.stream().anyMatch(id -> !leagueId.equals(league.requireTeam(id).leagueId()))) {
             LeagueService.fail("Choose four different teams from this league.");
         }
-        if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE league_id = ? AND LOWER(name) = LOWER(?)", Integer.class, leagueId, name) > 0) {
+        if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE league_id = ? AND LOWER(name) = LOWER(?) AND status <> 'DENIED'", Integer.class, leagueId, name) > 0) {
             LeagueService.fail("This league already has a tournament with that name.");
         }
         String id = UUID.randomUUID().toString();
