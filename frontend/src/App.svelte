@@ -1,5 +1,6 @@
 <script lang="ts">
   import Account from "$lib/components/Account.svelte";
+  import Notifications from "$lib/components/Notifications.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import { Button } from "$lib/components/ui/button";
   import { app, commissioner, myTeamId, refresh, toast } from "$lib/league.svelte";
@@ -43,14 +44,19 @@
 
 <Sidebar links={app.status === "ready" ? links : []} />
 <div class="ml-[242px] min-h-screen max-lg:ml-[205px] max-md:ml-[180px] max-sm:ml-0">
-  <header class="flex h-20 items-center justify-between gap-4 border-b border-line px-9 max-lg:px-[25px] max-md:h-[70px] max-sm:h-[60px] max-sm:px-[18px]">
+  <header class="relative flex h-20 items-center justify-between gap-4 border-b border-line px-9 max-lg:px-[25px] max-md:h-[70px] max-sm:h-[60px] max-sm:px-[18px]">
     <div class="text-[11px] whitespace-nowrap text-muted max-md:text-[10px] max-sm:hidden">
       {app.league.current.name} <span class="mx-3 text-faint">/</span>
       <strong class="font-medium text-soft">{app.status === "ready" ? breadcrumb : "Overview"}</strong>
     </div>
     <div class="flex items-center gap-5 max-sm:w-full max-sm:justify-between">
       <span class="rounded-[4px] border border-edge px-2.5 py-[7px] text-[9px] tracking-[1.1px] whitespace-nowrap text-soft max-lg:hidden max-sm:block max-sm:text-[8px]">{app.league.current.season.toUpperCase()}</span>
-      {#if app.status === "ready"}<Account />{:else}<div></div>{/if}
+      {#if app.status === "ready"}
+        <div class="flex items-center gap-3">
+          {#if app.session.username}<Notifications />{/if}
+          <Account />
+        </div>
+      {:else}<div></div>{/if}
     </div>
   </header>
   <main tabindex="-1" class="mx-auto max-w-[1570px] px-9 pt-8 pb-[26px] max-lg:p-[25px] max-sm:px-[18px] max-sm:py-6 xl:pt-[42px]">

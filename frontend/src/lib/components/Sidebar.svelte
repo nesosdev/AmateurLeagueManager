@@ -8,6 +8,7 @@
   import Trophy from "@lucide/svelte/icons/trophy";
   import Users from "@lucide/svelte/icons/users";
   import type { Component } from "svelte";
+  import CountBadge from "$lib/components/CountBadge.svelte";
   import { app, pendingRequests } from "$lib/league.svelte";
   import { route } from "$lib/router.svelte";
   import { cn } from "$lib/utils";
@@ -52,9 +53,7 @@
         )}
         href="#{key}"
         aria-current={route.page === key ? "page" : undefined}
-        ><Icon class="size-[18px] max-sm:size-[15px]" strokeWidth={1.6} />{label}{#if key === "requests" && pendingRequests()}<span class="relative rounded-full bg-green px-1.5 text-[9px] leading-4 font-bold text-ink"
-            >{pendingRequests()}<span class="sr-only"> pending</span></span
-          >{/if}</a
+        ><Icon class="size-[18px] max-sm:size-[15px]" strokeWidth={1.6} />{label}{#if key === "requests"}<CountBadge count={pendingRequests()} label="pending" />{/if}</a
       >
     {/each}
   </nav>

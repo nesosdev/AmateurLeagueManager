@@ -18,33 +18,57 @@ public class LeagueRequestService {
 
     private final JdbcTemplate db;
     private final LeagueService league;
+    private final NotificationService notifications;
 
-    public LeagueRequestService(JdbcTemplate db, LeagueService league) {
+    public LeagueRequestService(JdbcTemplate db, LeagueService league, NotificationService notifications) {
         this.db = db;
         this.league = league;
+        this.notifications = notifications;
     }
 
-    public List<LeagueRequest> forManager(String email) {
+    private List<LeagueRequest> query(String where, Object... args) {
         return db.query(
             """
             SELECT r.*, l.name AS league_name, t.name AS team_name
             FROM league_requests r
             JOIN leagues l ON l.id = r.league_id
             JOIN teams t ON t.id = r.team_id
-            WHERE r.team_id IN (SELECT m.team_id FROM team_memberships m JOIN users u ON u.id = m.user_id WHERE u.email = ? AND m.role = 'MANAGER')
+            WHERE %s
             ORDER BY r.requested_at DESC, r.id
-            """,
+            """.formatted(where),
             (r, n) -> new LeagueRequest(r.getString("id"), r.getString("league_id"), r.getString("league_name"), r.getString("team_id"), r.getString("team_name"), r.getString("status")),
-            email
+            args
         );
     }
 
-    public String teamOf(String requestId) {
-        return db
-            .queryForList("SELECT team_id FROM league_requests WHERE id = ?", String.class, requestId)
+    public List<LeagueRequest> forManager(String email) {
+        return query("r.team_id IN (SELECT m.team_id FROM team_memberships m JOIN users u ON u.id = m.user_id WHERE u.email = ? AND m.role = 'MANAGER')", email);
+    }
+
+    public List<LeagueRequest> pendingForLeague(String leagueId) {
+        return query("r.league_id = ? AND r.status = 'PENDING'", leagueId);
+    }
+
+    public LeagueRequest require(String requestId) {
+        return query("r.id = ?", requestId)
             .stream()
             .findFirst()
             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "League request not found."));
+    }
+
+    @Transactional
+    public void decide(LeagueRequest request, boolean approve) {
+        if (db.update("UPDATE league_requests SET status = ? WHERE id = ? AND status = 'PENDING'", approve ? "APPROVED" : "DENIED", request.id()) == 0) {
+            throw new ResponseStatusException(CONFLICT, "This request has already been decided. Refresh the page.");
+        }
+        if (!approve) {
+            notifications.notifyTeamManagers(request.teamId(), null, request.leagueName() + " declined the request from " + request.teamName() + " to join.", "#leagues");
+            return;
+        }
+        if (db.update("UPDATE teams SET league_id = ? WHERE id = ? AND league_id IS NULL", request.leagueId(), request.teamId()) == 0) {
+            throw new ResponseStatusException(CONFLICT, "This team is already in a league.");
+        }
+        notifications.notifyTeamManagers(request.teamId(), request.leagueId(), request.leagueName() + " accepted " + request.teamName() + " into the league.", "#team/" + request.teamId());
     }
 
     @Transactional

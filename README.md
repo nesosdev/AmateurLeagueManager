@@ -15,7 +15,8 @@ The interface takes inspiration from fantasy-football dashboards: dark surfaces,
 - Responsive layouts for desktop and phone browsers.
 - Account sign-up with email verification, and roles that come from what each account manages or plays for.
 - League commissioner tools to add teams to their league, add/remove roster entries, schedule games, reschedule games, mark postponements/cancellations, and record or correct scores.
-- Any signed-in account can create a team and becomes its manager. The team starts without a league; its manager asks to enter it into a league from the Leagues page and follows the request there. Managers edit their own team's name, abbreviation, and color, add/remove players, and link roster entries to accounts.
+- Any signed-in account can create a team and becomes its manager. The team starts without a league; its manager asks to enter it into a league from the Leagues page and follows the request there. The league commissioner approves or denies it on the **Requests** page. Managers edit their own team's name, abbreviation, and color, add/remove players, and link roster entries to accounts.
+- In-app notifications: the bell in the header lists decisions on your requests, links to what changed, and marks them read.
 - Read-only league, roster, and schedule access for players and visitors.
 - Team pages show league rank, season record, and season activity. Postponed games count as remaining; cancelled games do not.
 - Accounts can send join requests and view pending, approved, or denied history. Assigned managers see incoming pending requests and approve or deny them; an approved participant is added to the roster with a position and jersey number.
@@ -133,7 +134,7 @@ Roles come from the account, not from a setting:
 | Role | Who | Permissions |
 | --- | --- | --- |
 | Commissioner | Developer accounts, plus any email listed in `ALM_COMMISSIONER_EMAILS` when it signs up | Everything a league commissioner can do, in every league |
-| League commissioner | An account that created a league (**Create league** on the Leagues page) | In that league: add and edit teams; manage rosters; assign team managers; schedule games; enter/correct results; resolve score disputes |
+| League commissioner | An account that created a league (**Create league** on the Leagues page) | In that league: add and edit teams; manage rosters; assign team managers; schedule games; enter/correct results; resolve score disputes; approve or deny tournament and team requests |
 | Manager | An account that created a team (**Create team** on the Teams page), or one the commissioner assigned (**Assign manager** on a roster page) | Edit that team's details, manage its roster, link roster entries to accounts, and submit or confirm that team's scores |
 | Player | An account linked to a roster entry (**Link account** on a roster page) | Read league information; the team appears under **My team**; accounts can request to join other teams |
 | Public visitor | Not signed in | Read-only access |
