@@ -42,11 +42,18 @@ public class LeagueController {
 
     public record JoinRequestInput(String teamId) {}
 
+    public record DecisionInput(Boolean approve) {
+        boolean approved() {
+            if (approve == null) {
+                throw new ResponseStatusException(BAD_REQUEST, "Choose approve or deny.");
+            }
+            return approve;
+        }
+    }
+
     public record LeaveRequestInput(String teamId) {}
 
     public record JoinDecisionInput(Boolean approve, @Schema(types = { "string", "null" }) String position, @Schema(types = { "integer", "null" }) Integer number) {}
-
-    public record LeaveDecisionInput(Boolean approve) {}
 
     public record RegistrationInput(String email, String displayName, String password) {}
 
@@ -127,6 +134,12 @@ public class LeagueController {
         tournaments.create(leagueId, input, user.getName());
     }
 
+    @PostMapping("/tournaments/{tournamentId}/decision")
+    public void decideTournament(@PathVariable String tournamentId, @RequestBody DecisionInput input, Principal user) {
+        leagueCommissioner(user, tournaments.require(tournamentId, user.getName()).leagueId());
+        tournaments.decide(tournamentId, input.approved());
+    }
+
     @PostMapping("/tournaments/{tournamentId}/games")
     public void createTournamentGame(@PathVariable String tournamentId, @RequestBody LeagueService.GameInput input, Principal user) {
         league.saveGame(tournamentScheduler(user, tournamentId, input, null).leagueId(), tournamentId, null, input);
@@ -180,8 +193,8 @@ public class LeagueController {
     }
 
     @PostMapping("/leave-requests/{requestId}/decision")
-    public void decideLeaveRequest(@PathVariable String requestId, @RequestBody LeaveDecisionInput input, Principal user) {
-        leaveRequests.decide(user.getName(), requestId, Boolean.TRUE.equals(input.approve()));
+    public void decideLeaveRequest(@PathVariable String requestId, @RequestBody DecisionInput input, Principal user) {
+        leaveRequests.decide(user.getName(), requestId, input.approved());
     }
 
     @GetMapping("/session")

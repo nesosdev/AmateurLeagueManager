@@ -2,12 +2,13 @@
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import ChartColumn from "@lucide/svelte/icons/chart-column";
   import Flag from "@lucide/svelte/icons/flag";
+  import Inbox from "@lucide/svelte/icons/inbox";
   import LayoutGrid from "@lucide/svelte/icons/layout-grid";
   import Shirt from "@lucide/svelte/icons/shirt";
   import Trophy from "@lucide/svelte/icons/trophy";
   import Users from "@lucide/svelte/icons/users";
   import type { Component } from "svelte";
-  import { app } from "$lib/league.svelte";
+  import { app, pendingRequests } from "$lib/league.svelte";
   import { route } from "$lib/router.svelte";
   import { cn } from "$lib/utils";
 
@@ -20,6 +21,7 @@
     standings: ChartColumn,
     tournaments: Trophy,
     leagues: Flag,
+    requests: Inbox,
     myteam: Shirt,
     join: Users,
   };
@@ -49,7 +51,10 @@
           active && "bg-green-tint text-green after:ml-auto after:size-[5px] after:rounded-full after:bg-green after:content-[''] max-sm:border-green max-sm:bg-transparent max-sm:after:hidden",
         )}
         href="#{key}"
-        aria-current={route.page === key ? "page" : undefined}><Icon class="size-[18px] max-sm:size-[15px]" strokeWidth={1.6} />{label}</a
+        aria-current={route.page === key ? "page" : undefined}
+        ><Icon class="size-[18px] max-sm:size-[15px]" strokeWidth={1.6} />{label}{#if key === "requests" && pendingRequests()}<span class="relative rounded-full bg-green px-1.5 text-[9px] leading-4 font-bold text-ink"
+            >{pendingRequests()}<span class="sr-only"> pending</span></span
+          >{/if}</a
       >
     {/each}
   </nav>

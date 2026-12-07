@@ -4,7 +4,7 @@
   import StatusTag from "$lib/components/StatusTag.svelte";
   import TeamBadge from "$lib/components/TeamBadge.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { app, openModal, teamName } from "$lib/league.svelte";
+  import { app, commissioner, openModal, teamName } from "$lib/league.svelte";
 
   let { tournament }: { tournament: Tournament } = $props();
 
@@ -56,7 +56,10 @@
       </div>
     </div>
   {:else if tournament.status === "PENDING"}
-    <p class="text-xs text-muted">Waiting for the league commissioner to approve it. Matches can be scheduled after approval.</p>
+    <p class="text-xs text-muted">
+      Waiting for the league commissioner to approve it. Matches can be scheduled after approval.
+      {#if commissioner()}<a class="text-green hover:underline" href="#requests">Review it ↗</a>{/if}
+    </p>
   {:else}
     <p class="text-xs text-muted">The league commissioner denied this tournament.</p>
   {/if}

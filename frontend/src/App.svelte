@@ -2,9 +2,10 @@
   import Account from "$lib/components/Account.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { app, myTeamId, refresh, toast } from "$lib/league.svelte";
+  import { app, commissioner, myTeamId, refresh, toast } from "$lib/league.svelte";
   import Modals from "$lib/modals/Modals.svelte";
   import Overview from "$lib/pages/Overview.svelte";
+  import Requests from "$lib/pages/Requests.svelte";
   import Roster from "$lib/pages/Roster.svelte";
   import Schedule from "$lib/pages/Schedule.svelte";
   import Standings from "$lib/pages/Standings.svelte";
@@ -22,6 +23,7 @@
     ["standings", "Standings"],
     ["tournaments", "Tournaments"],
     ["leagues", "Leagues"],
+    ...(commissioner() ? ([["requests", "Requests"]] as [string, string][]) : []),
     ...(myTeamId() ? ([["myteam", "My team"]] as [string, string][]) : []),
     ...(app.session.username ? ([["join", "Join a team"]] as [string, string][]) : []),
   ]);
@@ -68,6 +70,8 @@
       <Standings />
     {:else if route.page === "tournaments"}
       <Tournaments />
+    {:else if route.page === "requests"}
+      <Requests />
     {:else if route.page === "leagues"}
       <Leagues />
     {:else if route.page === "join"}
