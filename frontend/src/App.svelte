@@ -12,6 +12,7 @@
   import Standings from "$lib/pages/Standings.svelte";
   import Teams from "$lib/pages/Teams.svelte";
   import Tournaments from "$lib/pages/Tournaments.svelte";
+  import Invite from "$lib/pages/Invite.svelte";
   import JoinTeam from "$lib/pages/JoinTeam.svelte";
   import Leagues from "$lib/pages/Leagues.svelte";
   import { route } from "$lib/router.svelte";
@@ -28,7 +29,7 @@
     ...(myTeamId() ? ([["myteam", "My team"]] as [string, string][]) : []),
     ...(app.session.username ? ([["join", "Join a team"]] as [string, string][]) : []),
   ]);
-  const breadcrumb = $derived(route.page === "team" ? "Team roster" : (links.find(([key]) => key === route.page)?.[1] ?? "Overview"));
+  const breadcrumb = $derived(route.page === "team" ? "Team roster" : route.page === "invite" ? "League invite" : (links.find(([key]) => key === route.page)?.[1] ?? "Overview"));
 
   $effect(() => {
     if (app.status === "ready") {
@@ -78,6 +79,8 @@
       <Tournaments />
     {:else if route.page === "requests"}
       <Requests />
+    {:else if route.page === "invite"}
+      {#key route.id}<Invite code={route.id} />{/key}
     {:else if route.page === "leagues"}
       <Leagues />
     {:else if route.page === "join"}

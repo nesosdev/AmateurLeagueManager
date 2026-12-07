@@ -34,7 +34,8 @@ public class LeagueController {
         List<LeagueService.Standing> standings,
         List<LeagueService.ScoreSubmission> scoreSubmissions,
         List<TournamentService.Tournament> tournaments,
-        List<LeagueRequestService.LeagueRequest> teamRequests
+        List<LeagueRequestService.LeagueRequest> teamRequests,
+        @Schema(types = { "string", "null" }) String inviteCode
     ) {}
 
     public record SessionInfo(
@@ -59,6 +60,10 @@ public class LeagueController {
             return approve;
         }
     }
+
+    public record LeagueRequestInput(String teamId, @Schema(types = { "string", "null" }) String inviteCode) {}
+
+    public record PrivacyInput(Boolean inviteOnly) {}
 
     public record LeaveRequestInput(String teamId) {}
 
@@ -129,14 +134,10 @@ public class LeagueController {
 
     @GetMapping("/state")
     public LeagueState state(@RequestParam(name = "league", required = false) String leagueId, Principal user) {
-        List<LeagueService.League> leagues = league.leagues();
-        LeagueService.League current = leagues
-            .stream()
-            .filter(l -> l.id().equals(leagueId))
-            .findFirst()
-            .orElse(leagues.getFirst());
-        String id = current.id();
         String email = user == null ? "" : user.getName();
+        List<LeagueService.League> leagues = league.leagues(email);
+        LeagueService.League current = league.findLeague(leagueId == null ? "" : leagueId).orElseGet(() -> leagues.isEmpty() ? league.firstLeague() : leagues.getFirst());
+        String id = current.id();
         boolean commissioner = user != null && league.isLeagueCommissioner(email, id);
         return new LeagueState(
             current,
@@ -148,7 +149,8 @@ public class LeagueController {
             league.standings(id),
             league.scoreSubmissions(id),
             tournaments.forLeague(id, email, commissioner),
-            commissioner ? leagueRequests.pendingForLeague(id) : List.of()
+            commissioner ? leagueRequests.pendingForLeague(id) : List.of(),
+            commissioner ? league.inviteCode(id) : null
         );
     }
 
@@ -237,9 +239,21 @@ public class LeagueController {
 
     @PostMapping("/leagues/{leagueId}/requests")
     @ResponseStatus(CREATED)
-    public void requestToJoinLeague(@PathVariable String leagueId, @RequestBody JoinRequestInput input, Principal user) {
+    public void requestToJoinLeague(@PathVariable String leagueId, @RequestBody LeagueRequestInput input, Principal user) {
         teamManager(user, league.requireTeam(input.teamId()).id());
-        leagueRequests.submit(leagueId, input.teamId());
+        leagueRequests.submit(leagueId, input.teamId(), input.inviteCode());
+    }
+
+    @GetMapping("/invites/{code}")
+    public LeagueService.League invite(@PathVariable String code) {
+        return league.leagueByInvite(code);
+    }
+
+    @PutMapping("/leagues/{leagueId}/privacy")
+    public void setLeaguePrivacy(@PathVariable String leagueId, @RequestBody PrivacyInput input, Principal user) {
+        league.requireLeague(leagueId);
+        leagueCommissioner(user, leagueId);
+        league.setInviteOnly(leagueId, Boolean.TRUE.equals(input.inviteOnly()));
     }
 
     @DeleteMapping("/league-requests/{requestId}")

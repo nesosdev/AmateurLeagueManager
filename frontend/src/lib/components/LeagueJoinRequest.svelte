@@ -5,7 +5,7 @@
   import { titleCase } from "$lib/format";
   import { act, app, requestableTeamIds, teamName } from "$lib/league.svelte";
 
-  let { league }: { league: League } = $props();
+  let { league, inviteCode }: { league: League; inviteCode: string | null } = $props();
 
   let teamId = $state("");
   let saving = $state(false);
@@ -25,7 +25,7 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    void send(`/leagues/${league.id}/requests`, "POST", `Request sent to the ${league.name} commissioner.`, { teamId: chosen });
+    void send(`/leagues/${league.id}/requests`, "POST", `Request sent to the ${league.name} commissioner.`, { teamId: chosen, inviteCode });
   }
 </script>
 
@@ -37,7 +37,9 @@
     {/if}
   </p>
 {/each}
-{#if teamIds.length}
+{#if teamIds.length && league.inviteOnly && !inviteCode}
+  <p class="mt-4 text-[11px] text-muted">Private league. Ask its commissioner for an invite link to enter a team.</p>
+{:else if teamIds.length}
   <form onsubmit={submit} class="mt-4 flex flex-wrap items-center gap-2">
     {#if teamIds.length > 1}
       <SelectField bind:value={teamId} {options} label="Team to enter" class="w-auto min-w-0 flex-1" />

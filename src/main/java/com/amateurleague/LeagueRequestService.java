@@ -72,8 +72,10 @@ public class LeagueRequestService {
     }
 
     @Transactional
-    public void submit(String leagueId, String teamId) {
-        league.requireLeague(leagueId);
+    public void submit(String leagueId, String teamId, String inviteCode) {
+        if (league.requireLeague(leagueId).inviteOnly() && !league.inviteCode(leagueId).equals(inviteCode)) {
+            throw new ResponseStatusException(FORBIDDEN, "This league is private. Ask its commissioner for an invite link.");
+        }
         if (db.queryForObject("SELECT league_id FROM teams WHERE id = ? FOR UPDATE", String.class, teamId) != null) {
             throw new ResponseStatusException(BAD_REQUEST, "This team is already in a league.");
         }

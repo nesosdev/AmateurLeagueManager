@@ -505,7 +505,7 @@ class LeagueApplicationTests {
         assertEquals(400, blank.statusCode());
         assertEquals("League name is required (maximum 60 characters).", json.readTree(blank.body()).get("message").asString());
         assertEquals(400, post("/leagues", Map.of("name", "Northside Soccer", "sport", "", "season", "Spring 2027")).statusCode());
-        assertEquals(1, league.leagues().size());
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM leagues", Integer.class));
         String id = createLeague("Northside Soccer");
         assertEquals(400, post("/leagues", Map.of("name", "northside soccer", "sport", "Soccer", "season", "Fall 2027")).statusCode());
         var state = state(id);
@@ -791,5 +791,53 @@ class LeagueApplicationTests {
         logout();
         getSession();
         assertEquals(401, post("/notifications/read", Map.of()).statusCode());
+    }
+
+    List<String> visibleLeagues() throws Exception {
+        return state("oakwood").get("leagues").findValues("name").stream().map(JsonNode::asString).toList();
+    }
+
+    HttpResponse<String> setPrivate(String leagueId, boolean inviteOnly) throws Exception {
+        return request("PUT", "/api/leagues/" + leagueId + "/privacy", json.writeValueAsString(Map.of("inviteOnly", inviteOnly)), "application/json", true);
+    }
+
+    @Test
+    void privateLeaguesAreHiddenFromSearchAndJoinedThroughAnInviteLink() throws Exception {
+        account("captain@test.local");
+        account("rival@test.local");
+        login("rival@test.local");
+        String northside = createLeague("Northside Soccer");
+        assertEquals(200, setPrivate(northside, true).statusCode());
+        JsonNode owned = state(northside);
+        assertTrue(owned.get("current").get("inviteOnly").asBoolean());
+        String code = owned.get("inviteCode").asString();
+        assertTrue(visibleLeagues().contains("Northside Soccer"));
+        assertTrue(state("oakwood").get("inviteCode").isNull());
+        login("captain@test.local");
+        assertEquals(403, setPrivate(northside, false).statusCode());
+        assertEquals(List.of("Oakwood Football"), visibleLeagues());
+        String owls = createTeam("Test Owls");
+        assertEquals(403, post("/leagues/" + northside + "/requests", Map.of("teamId", owls)).statusCode());
+        assertEquals(403, post("/leagues/" + northside + "/requests", Map.of("teamId", owls, "inviteCode", "wrong")).statusCode());
+        assertEquals(404, request("GET", "/api/invites/wrong", null, null, false).statusCode());
+        var invite = request("GET", "/api/invites/" + code, null, null, false);
+        assertEquals(200, invite.statusCode());
+        assertEquals(northside, json.readTree(invite.body()).get("id").asString());
+        assertEquals(201, post("/leagues/" + northside + "/requests", Map.of("teamId", owls, "inviteCode", code)).statusCode());
+        login("rival@test.local");
+        String requestId = state(northside).get("teamRequests").get(0).get("id").asString();
+        assertEquals(200, post("/league-requests/" + requestId + "/decision", Map.of("approve", true)).statusCode());
+        login("captain@test.local");
+        assertTrue(visibleLeagues().contains("Northside Soccer"));
+        assertTrue(state(northside).get("inviteCode").isNull());
+        login("rudra@example.com");
+        assertTrue(visibleLeagues().contains("Northside Soccer"));
+        logout();
+        assertEquals(List.of("Oakwood Football"), visibleLeagues());
+        assertEquals(401, request("GET", "/api/invites/" + code, null, null, false).statusCode());
+        login("rival@test.local");
+        assertEquals(200, setPrivate(northside, false).statusCode());
+        logout();
+        assertEquals(List.of("Oakwood Football", "Northside Soccer"), visibleLeagues());
     }
 }

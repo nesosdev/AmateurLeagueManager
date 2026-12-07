@@ -28,6 +28,6 @@
   {#each leagues as league (league.id)}
     <LeagueCard {league} />
   {:else}
-    <p class="text-muted">No leagues match your search.</p>
+    <p class="text-muted">{query ? "No leagues match your search." : "No public leagues yet. Start one, or open an invite link from a commissioner."}</p>
   {/each}
 </div>

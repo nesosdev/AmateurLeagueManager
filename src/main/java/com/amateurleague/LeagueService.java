@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class LeagueService {
 
-    public record League(String id, String name, String sport, String season, String commissioner, int teamCount) {}
+    public record League(String id, String name, String sport, String season, String commissioner, int teamCount, boolean inviteOnly) {}
 
     public record LeagueInput(String name, String sport, String season) {}
 
@@ -132,24 +132,59 @@ public class LeagueService {
         return db.query("SELECT * FROM teams WHERE league_id = ? ORDER BY name", LeagueService::mapTeam, leagueId);
     }
 
-    public List<League> leagues() {
+    private List<League> queryLeagues(String where, Object... args) {
         return db.query(
             """
             SELECT l.*, COALESCE(u.display_name, '') AS commissioner_name, (SELECT COUNT(*) FROM teams t WHERE t.league_id = l.id) AS team_count
             FROM leagues l
             LEFT JOIN users u ON u.id = l.commissioner_id
+            WHERE %s
             ORDER BY l.created_at, l.name
-            """,
-            (r, n) -> new League(r.getString("id"), r.getString("name"), r.getString("sport"), r.getString("season"), r.getString("commissioner_name"), r.getInt("team_count"))
+            """.formatted(where),
+            (r, n) -> new League(r.getString("id"), r.getString("name"), r.getString("sport"), r.getString("season"), r.getString("commissioner_name"), r.getInt("team_count"), r.getBoolean("invite_only")),
+            args
         );
     }
 
+    public List<League> leagues(String email) {
+        return queryLeagues(
+            """
+            NOT l.invite_only
+            OR EXISTS (SELECT 1 FROM users v WHERE v.email = ? AND (v.commissioner OR v.id = l.commissioner_id))
+            OR l.id IN (SELECT t.league_id FROM teams t JOIN team_memberships m ON m.team_id = t.id JOIN users v ON v.id = m.user_id WHERE v.email = ?)
+            OR l.id IN (SELECT t.league_id FROM teams t JOIN players p ON p.team_id = t.id JOIN users v ON v.id = p.user_id WHERE v.email = ?)
+            """,
+            email,
+            email,
+            email
+        );
+    }
+
+    public Optional<League> findLeague(String id) {
+        return queryLeagues("l.id = ?", id).stream().findFirst();
+    }
+
+    public League firstLeague() {
+        return queryLeagues("TRUE").getFirst();
+    }
+
     public League requireLeague(String id) {
-        return leagues()
+        return findLeague(id).orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "League not found."));
+    }
+
+    public League leagueByInvite(String code) {
+        return queryLeagues("l.invite_code = ?", code)
             .stream()
-            .filter(l -> l.id().equals(id))
             .findFirst()
-            .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "League not found."));
+            .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This invite link isn't valid. Check it with the league commissioner."));
+    }
+
+    public String inviteCode(String leagueId) {
+        return db.queryForObject("SELECT invite_code FROM leagues WHERE id = ?", String.class, leagueId);
+    }
+
+    public void setInviteOnly(String leagueId, boolean inviteOnly) {
+        db.update("UPDATE leagues SET invite_only = ? WHERE id = ?", inviteOnly, leagueId);
     }
 
     @Transactional
