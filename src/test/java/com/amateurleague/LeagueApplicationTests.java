@@ -37,6 +37,7 @@ class LeagueApplicationTests {
     @BeforeEach
     void reset() {
         db.update("DELETE FROM team_join_requests");
+        db.update("DELETE FROM league_requests");
         db.update("DELETE FROM team_memberships");
         db.update("DELETE FROM score_submissions");
         db.update("DELETE FROM games");
@@ -554,5 +555,47 @@ class LeagueApplicationTests {
         login("rudra@example.com");
         assertTrue(state(id).get("commissioner").asBoolean());
         assertEquals(200, post("/leagues/" + id + "/games", game(foxes, owls, "REGULAR", "SCHEDULED", null, null)).statusCode());
+    }
+
+    String createTeam(String name) throws Exception {
+        var response = post("/teams", Map.of("name", name, "abbreviation", "TO", "color", "#123456", "manager", ""));
+        assertEquals(200, response.statusCode());
+        return json.readTree(response.body()).get("id").asString();
+    }
+
+    @Test
+    void managersRequestToEnterTheirTeamIntoALeague() throws Exception {
+        getSession();
+        assertEquals(401, post("/leagues/oakwood/requests", Map.of("teamId", "wolves")).statusCode());
+        account("captain@test.local");
+        account("other@test.local");
+        login("captain@test.local");
+        String teamId = createTeam("Test Owls");
+        assertEquals(404, post("/leagues/missing/requests", Map.of("teamId", teamId)).statusCode());
+        assertEquals(403, post("/leagues/oakwood/requests", Map.of("teamId", "wolves")).statusCode());
+        assertEquals(404, post("/leagues/oakwood/requests", Map.of()).statusCode());
+        assertEquals(201, post("/leagues/oakwood/requests", Map.of("teamId", teamId)).statusCode());
+        var duplicate = post("/leagues/oakwood/requests", Map.of("teamId", teamId));
+        assertEquals(400, duplicate.statusCode());
+        assertEquals("This team already has a pending league request.", json.readTree(duplicate.body()).get("message").asString());
+        var requests = getSession().get("leagueRequests");
+        assertEquals(1, requests.size());
+        var request = requests.get(0);
+        assertEquals("PENDING", request.get("status").asString());
+        assertEquals("Oakwood Football", request.get("leagueName").asString());
+        assertEquals("Test Owls", request.get("teamName").asString());
+        assertNull(league.requireTeam(teamId).leagueId());
+        String requestId = request.get("id").asString();
+        login("other@test.local");
+        assertTrue(getSession().get("leagueRequests").isEmpty());
+        assertEquals(403, post("/leagues/oakwood/requests", Map.of("teamId", teamId)).statusCode());
+        assertEquals(403, request("DELETE", "/api/league-requests/" + requestId, null, null, true).statusCode());
+        login("captain@test.local");
+        assertEquals(200, request("DELETE", "/api/league-requests/" + requestId, null, null, true).statusCode());
+        assertEquals(404, request("DELETE", "/api/league-requests/" + requestId, null, null, true).statusCode());
+        assertTrue(getSession().get("leagueRequests").isEmpty());
+        assertEquals(201, post("/leagues/oakwood/requests", Map.of("teamId", teamId)).statusCode());
+        login("rudra@example.com");
+        assertEquals(400, post("/leagues/oakwood/requests", Map.of("teamId", "wolves")).statusCode());
     }
 }

@@ -17,7 +17,8 @@
   const t = $derived(team(id));
   const inCurrentLeague = $derived(t?.leagueId === app.league.current.id);
   const teamLeague = $derived(app.league.leagues.find((l) => l.id === t?.leagueId));
-  const leagueLabel = $derived(teamLeague ? `${teamLeague.season} · ${teamLeague.name}` : "No league yet");
+  const pendingLeague = $derived(app.session.leagueRequests.find((r) => r.teamId === id && r.status === "PENDING")?.leagueName);
+  const leagueLabel = $derived(teamLeague ? `${teamLeague.season} · ${teamLeague.name}` : pendingLeague ? `Requested to join ${pendingLeague}` : "No league yet");
   const rank = $derived(app.league.standings.findIndex((s) => s.teamId === id) + 1);
   const teamGames = $derived(app.league.games.filter((g) => g.homeId === id || g.awayId === id));
   const seasonStatus = $derived.by(() => {

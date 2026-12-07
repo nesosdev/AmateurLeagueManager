@@ -35,7 +35,7 @@ public class LeagueController {
         List<LeagueService.ScoreSubmission> scoreSubmissions
     ) {}
 
-    public record SessionInfo(String username, String displayName, boolean commissioner, List<LeagueService.Membership> memberships, String csrf) {}
+    public record SessionInfo(String username, String displayName, boolean commissioner, List<LeagueService.Membership> memberships, List<LeagueRequestService.LeagueRequest> leagueRequests, String csrf) {}
 
     public record AccountEmailInput(String email) {}
 
@@ -63,13 +63,15 @@ public class LeagueController {
 
     private final LeagueService league;
     private final JoinRequestService joinRequests;
+    private final LeagueRequestService leagueRequests;
     private final LeaveRequestService leaveRequests;
     private final EmailVerificationService verification;
     private final SecurityContextRepository securityContextRepository;
 
-    public LeagueController(LeagueService league, JoinRequestService joinRequests, LeaveRequestService leaveRequests, EmailVerificationService verification, SecurityContextRepository securityContextRepository) {
+    public LeagueController(LeagueService league, JoinRequestService joinRequests, LeagueRequestService leagueRequests, LeaveRequestService leaveRequests, EmailVerificationService verification, SecurityContextRepository securityContextRepository) {
         this.league = league;
         this.joinRequests = joinRequests;
+        this.leagueRequests = leagueRequests;
         this.leaveRequests = leaveRequests;
         this.verification = verification;
         this.securityContextRepository = securityContextRepository;
@@ -163,15 +165,28 @@ public class LeagueController {
     @GetMapping("/session")
     public SessionInfo session(Principal user, @Parameter(hidden = true) CsrfToken csrf) {
         if (user == null) {
-            return new SessionInfo("", "", false, List.of(), csrf.getToken());
+            return new SessionInfo("", "", false, List.of(), List.of(), csrf.getToken());
         }
         String email = user.getName();
-        return new SessionInfo(email, league.displayName(email), league.isCommissioner(email), league.memberships(email), csrf.getToken());
+        return new SessionInfo(email, league.displayName(email), league.isCommissioner(email), league.memberships(email), leagueRequests.forManager(email), csrf.getToken());
     }
 
     @PostMapping("/teams")
     public LeagueService.Team createTeam(@RequestBody LeagueService.TeamInput input, Principal user) {
         return league.createManagedTeam(input, user.getName());
+    }
+
+    @PostMapping("/leagues/{leagueId}/requests")
+    @ResponseStatus(CREATED)
+    public void requestToJoinLeague(@PathVariable String leagueId, @RequestBody JoinRequestInput input, Principal user) {
+        teamManager(user, league.requireTeam(input.teamId()).id());
+        leagueRequests.submit(leagueId, input.teamId());
+    }
+
+    @DeleteMapping("/league-requests/{requestId}")
+    public void withdrawLeagueRequest(@PathVariable String requestId, Principal user) {
+        teamManager(user, leagueRequests.teamOf(requestId));
+        leagueRequests.withdraw(requestId);
     }
 
     @PostMapping("/leagues/{leagueId}/teams")
@@ -245,6 +260,12 @@ public class LeagueController {
     private void leagueCommissioner(Principal user, String leagueId) {
         if (!league.isLeagueCommissioner(user.getName(), leagueId)) {
             throw new ResponseStatusException(FORBIDDEN, "Only the league commissioner can do that.");
+        }
+    }
+
+    private void teamManager(Principal user, String teamId) {
+        if (!league.isManagerOfTeam(user.getName(), teamId)) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the team's manager can do that.");
         }
     }
 

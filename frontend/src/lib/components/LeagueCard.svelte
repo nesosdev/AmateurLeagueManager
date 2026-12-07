@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { League } from "$lib/api";
+  import LeagueJoinRequest from "$lib/components/LeagueJoinRequest.svelte";
   import { Button } from "$lib/components/ui/button";
   import { app, selectLeague } from "$lib/league.svelte";
   import { card } from "$lib/styles";
@@ -19,6 +20,7 @@
   <span class="mini-label">{league.sport.toUpperCase()} · {league.season.toUpperCase()}</span>
   <h2 class="mt-2 break-words">{league.name}</h2>
   <p class="mt-2 text-[11px] text-muted">Commissioner: {league.commissioner || "Not assigned"}</p>
+  <LeagueJoinRequest {league} />
   <div class="mt-[22px] flex items-center justify-between gap-3 border-t border-line pt-[17px] text-[11px]">
     <span>{league.teamCount} {league.teamCount === 1 ? "team" : "teams"}</span>
     {#if current}

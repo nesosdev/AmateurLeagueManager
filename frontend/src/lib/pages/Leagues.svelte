@@ -11,7 +11,7 @@
   const leagues = $derived(app.league.leagues.filter((l) => `${l.name} ${l.sport}`.toLowerCase().includes(query.toLowerCase())));
 </script>
 
-<PageHeading eyebrow="FIND YOUR LEAGUE" title="Leagues" description="Browse every league, or start your own in a minute.">
+<PageHeading eyebrow="FIND YOUR LEAGUE" title="Leagues" description="Find a league for your team, or start your own in a minute.">
   {#snippet action()}
     {#if app.session.username}
       <Button onclick={() => openModal("new-league")}>＋ Create league</Button>

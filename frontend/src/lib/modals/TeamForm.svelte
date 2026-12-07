@@ -38,7 +38,7 @@
     {:else if addToLeague}
       The team joins {league.name} for the {league.season} season.
     {:else}
-      You'll manage this team. It starts without a league.
+      You'll manage this team. It starts without a league; ask to join one from the Leagues page.
     {/if}
   </p>
   <div class={formGrid}>

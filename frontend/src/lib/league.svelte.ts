@@ -21,6 +21,7 @@ export const app = $state<{
     displayName: "",
     commissioner: false,
     memberships: [],
+    leagueRequests: [],
     csrf: "",
   },
 });
@@ -56,6 +57,8 @@ export const leagueTeams = () => app.league.teams.filter((t) => t.leagueId === a
 export const canSchedule = () => commissioner() && leagueTeams().length > 1;
 
 export const managedTeamIds = () => app.session.memberships.filter((m) => m.role === "MANAGER").map((m) => m.teamId);
+
+export const requestableTeamIds = () => managedTeamIds().filter((id) => !team(id)?.leagueId && !app.session.leagueRequests.some((r) => r.teamId === id && r.status === "PENDING"));
 
 export const myTeamId = () => app.session.memberships[0]?.teamId ?? "";
 
