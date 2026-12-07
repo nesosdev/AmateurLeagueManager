@@ -10,11 +10,12 @@ The interface takes inspiration from fantasy-football dashboards: dark surfaces,
 
 ## What works today
 
+- Multiple leagues. Any signed-in account can start a league with a name, sport, and season label and becomes its commissioner. The Leagues page searches and switches between leagues; every page shows the league being viewed.
 - Public league dashboard with recent results, the next matchup, standings, and upcoming games; spectators can copy and share a standings link without signing in.
 - Responsive layouts for desktop and phone browsers.
 - Account sign-up with email verification, and roles that come from what each account manages or plays for.
-- Commissioner tools to create teams, add/remove roster entries, schedule games, reschedule games, mark postponements/cancellations, and record or correct scores.
-- Any signed-in account can create a team and becomes its manager. Managers edit their own team's name, abbreviation, and color, add/remove players, and link roster entries to accounts.
+- League commissioner tools to add teams to their league, add/remove roster entries, schedule games, reschedule games, mark postponements/cancellations, and record or correct scores.
+- Any signed-in account can create a team and becomes its manager. The team starts without a league. Managers edit their own team's name, abbreviation, and color, add/remove players, and link roster entries to accounts.
 - Read-only league, roster, and schedule access for players and visitors.
 - Team pages show league rank, season record, and season activity. Postponed games count as remaining; cancelled games do not.
 - Accounts can send join requests and view pending, approved, or denied history. Assigned managers see incoming pending requests and approve or deny them; an approved participant is added to the roster with a position and jersey number.
@@ -22,7 +23,7 @@ The interface takes inspiration from fantasy-football dashboards: dark surfaces,
 - One four-team postseason cup with two semifinals and one championship. Matchups and advancement are entered manually.
 - Local database persistence across restarts.
 
-The first launch seeds a **fictional Oakwood Football league** with six teams, 36 players, 15 completed games, and three upcoming games. This is sample data, not a live sports feed. Season names and league branding are currently fixed in the interface.
+The first launch seeds a **fictional Oakwood Football league** with six teams, 36 players, 15 completed games, and three upcoming games. This is sample data, not a live sports feed.
 
 ## Stack
 
@@ -131,7 +132,8 @@ Roles come from the account, not from a setting:
 
 | Role | Who | Permissions |
 | --- | --- | --- |
-| Commissioner | Developer accounts, plus any email listed in `ALM_COMMISSIONER_EMAILS` when it signs up | Create and edit teams; manage any roster; assign team managers; schedule games; enter/correct results; resolve score disputes |
+| Commissioner | Developer accounts, plus any email listed in `ALM_COMMISSIONER_EMAILS` when it signs up | Everything a league commissioner can do, in every league |
+| League commissioner | An account that created a league (**Create league** on the Leagues page) | In that league: add and edit teams; manage rosters; assign team managers; schedule games; enter/correct results; resolve score disputes |
 | Manager | An account that created a team (**Create team** on the Teams page), or one the commissioner assigned (**Assign manager** on a roster page) | Edit that team's details, manage its roster, link roster entries to accounts, and submit or confirm that team's scores |
 | Player | An account linked to a roster entry (**Link account** on a roster page) | Read league information; the team appears under **My team**; accounts can request to join other teams |
 | Public visitor | Not signed in | Read-only access |
@@ -225,11 +227,11 @@ Tests cover public read access, CSRF enforcement, developer logins, roles derive
 ## Small next steps
 
 1. Agree on story ownership across the five developers.
-2. Add configurable league/season settings.
+2. Add multiple seasons per league.
 3. Add email delivery for verification codes.
 4. Consider reminders and historical seasons later.
 
-Automatic scheduling, SMS/email, player performance statistics, uploads, multiple leagues, and real-time updates are intentionally outside this first implementation. Refresh the page to see changes made in another browser session. Concurrent commissioner edits currently use last-write-wins; there is no edit-version conflict UI or audit log.
+Automatic scheduling, SMS/email, player performance statistics, uploads, and real-time updates are intentionally outside this first implementation. Refresh the page to see changes made in another browser session. Concurrent commissioner edits currently use last-write-wins; there is no edit-version conflict UI or audit log.
 
 ## Team
 

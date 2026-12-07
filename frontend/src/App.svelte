@@ -11,6 +11,7 @@
   import Standings from "$lib/pages/Standings.svelte";
   import Teams from "$lib/pages/Teams.svelte";
   import JoinTeam from "$lib/pages/JoinTeam.svelte";
+  import Leagues from "$lib/pages/Leagues.svelte";
   import { route } from "$lib/router.svelte";
   import { cn } from "$lib/utils";
 
@@ -20,6 +21,7 @@
     ["teams", "Teams & rosters"],
     ["standings", "Standings"],
     ["playoffs", "Playoffs"],
+    ["leagues", "Leagues"],
     ...(myTeamId() ? ([["myteam", "My team"]] as [string, string][]) : []),
     ...(app.session.username ? ([["join", "Join a team"]] as [string, string][]) : []),
   ]);
@@ -41,11 +43,11 @@
 <div class="ml-[242px] min-h-screen max-lg:ml-[205px] max-md:ml-[180px] max-sm:ml-0">
   <header class="flex h-20 items-center justify-between gap-4 border-b border-line px-9 max-lg:px-[25px] max-md:h-[70px] max-sm:h-[60px] max-sm:px-[18px]">
     <div class="text-[11px] whitespace-nowrap text-muted max-md:text-[10px] max-sm:hidden">
-      Oakwood Football <span class="mx-3 text-faint">/</span>
+      {app.league.current.name} <span class="mx-3 text-faint">/</span>
       <strong class="font-medium text-soft">{app.status === "ready" ? breadcrumb : "Overview"}</strong>
     </div>
     <div class="flex items-center gap-5 max-sm:w-full max-sm:justify-between">
-      <span class="rounded-[4px] border border-edge px-2.5 py-[7px] text-[9px] tracking-[1.1px] whitespace-nowrap text-soft max-lg:hidden max-sm:block max-sm:text-[8px]">FALL 2026</span>
+      <span class="rounded-[4px] border border-edge px-2.5 py-[7px] text-[9px] tracking-[1.1px] whitespace-nowrap text-soft max-lg:hidden max-sm:block max-sm:text-[8px]">{app.league.current.season.toUpperCase()}</span>
       {#if app.status === "ready"}<Account />{:else}<div></div>{/if}
     </div>
   </header>
@@ -66,6 +68,8 @@
       <Standings />
     {:else if route.page === "playoffs"}
       <Playoffs />
+    {:else if route.page === "leagues"}
+      <Leagues />
     {:else if route.page === "join"}
       {#key app.session.username}<JoinTeam />{/key}
     {:else if route.page === "myteam"}

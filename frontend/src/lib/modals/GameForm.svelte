@@ -4,7 +4,7 @@
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import { phaseName, titleCase } from "$lib/format";
-  import { app, modal } from "$lib/league.svelte";
+  import { app, leagueTeams, modal } from "$lib/league.svelte";
   import { formGrid, formHelp } from "$lib/styles";
   import FormDialog from "./FormDialog.svelte";
   import ScoreFields from "./ScoreFields.svelte";
@@ -13,18 +13,20 @@
   const tournament = modal.kind === "tournament-game";
   const localNow = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-  let awayId = $state(game?.awayId || app.league.teams[0]?.id || "");
-  let homeId = $state(game?.homeId || app.league.teams[1]?.id || "");
+  const teams = leagueTeams();
+
+  let awayId = $state(game?.awayId || teams[0]?.id || "");
+  let homeId = $state(game?.homeId || teams[1]?.id || "");
   let kickoff = $state(game?.kickoff || localNow);
-  let location = $state(game?.location || "Oakwood Community Field");
-  let week = $state(game?.week || 6);
+  let location = $state(game?.location || app.league.games.at(-1)?.location || "");
+  let week = $state(game?.week || Math.max(1, ...app.league.games.map((g) => g.week)));
   let phase = $state(game?.phase || (tournament ? "SEMIFINAL" : "REGULAR"));
   let status = $state(game?.status || "SCHEDULED");
   let awayScore = $state(game?.awayScore ?? null);
   let homeScore = $state(game?.homeScore ?? null);
 
   const final = $derived(status === "FINAL");
-  const teamOptions = app.league.teams.map((t) => ({
+  const teamOptions = teams.map((t) => ({
     value: t.id,
     label: t.name,
   }));
@@ -46,7 +48,7 @@
       homeScore: final ? Number(homeScore) : null,
       awayScore: final ? Number(awayScore) : null,
     };
-    await api(game ? `/games/${game.id}` : "/games", game ? "PUT" : "POST", input);
+    await api(game ? `/games/${game.id}` : `/leagues/${app.league.current.id}/games`, game ? "PUT" : "POST", input);
     return "Game saved. Schedule and standings updated.";
   }
 </script>

@@ -1,6 +1,6 @@
 # Amateur League Manager context
 
-Last updated: November 20, 2026.
+Last updated: December 6, 2026.
 
 ## Standing collaboration rule
 
@@ -9,7 +9,7 @@ Last updated: November 20, 2026.
 ## Product decisions
 
 - A browser-based manager for a friendly neighborhood American football league.
-- Start with one league and one active season, regular-season games, and one postseason tournament per season.
+- Multiple leagues. Each league has a name, a sport, a season label, and a commissioner. Teams, games, and standings belong to a league; a team is in at most one league. The original Oakwood Football league is the first league.
 - Manual scheduling and manual tournament advancement.
 - Keep the first version simple; the original 34 user stories are a flexible backlog rather than mandatory initial scope.
 - Use Java for the backend. The frontend is Svelte 5 + TypeScript with Tailwind and shadcn-svelte, built into the jar by Maven.
@@ -22,8 +22,9 @@ Developers: Rudra, Ryan, Lucas, Nebojsa, and Kiara. Each has a seeded account (`
 
 Accounts live in the `users` table. People sign up with name, email, and password and confirm with a six-digit code (printed to the server log until email delivery exists). Roles are derived, not chosen: commissioner is a flag on the account (developer accounts and `ALM_COMMISSIONER_EMAILS`), manager means a `MANAGER` row in `team_memberships`, and player means a roster entry linked through `players.user_id`. There is no view switcher.
 
-- Commissioner: create teams, manage rosters, schedule games, enter/correct scores, and manage the tournament.
-- Manager: edit the team's name, abbreviation, and color, manage its roster, link roster entries to accounts, and submit/confirm that team's scores. Any signed-in account can create a team (league and season are fixed single choices for now) and becomes its manager; a commissioner creating a team types a manager name instead.
+- League commissioner: whoever created the league (`leagues.commissioner_id`). Adds teams to the league, manages their rosters, schedules games, enters/corrects scores, and manages the tournament. Accounts with the global commissioner flag can do this in every league.
+- Any signed-in account can create a league and becomes its commissioner.
+- Manager: edit the team's name, abbreviation, and color, manage its roster, link roster entries to accounts, and submit/confirm that team's scores. Any signed-in account can create a team and becomes its manager; the team starts without a league. A league commissioner can add a team straight into their league by typing a manager name instead.
 - Player/public visitor: read-only access.
 - Role restrictions are enforced by the Java backend as well as by visible controls.
 
@@ -37,7 +38,9 @@ Accounts live in the `users` table. People sign up with name, email, and passwor
 - Fictional Oakwood Football sample season with six teams and basic player rosters.
 - Standings derive from final regular-season results; ties count as half a win. Tournament results do not affect regular-season standings.
 - A four-team cup with two semifinals and one championship. The commissioner schedules the championship between the semifinal winners.
-- League branding and season labels are currently fixed. Developer accounts and their team assignments are seeded demo data; accounts become managers by creating a team or being assigned by the commissioner, and managers or the commissioner link roster entries in the app.
+- Team names stay unique across all leagues (the original `teams.name` constraint).
+- Leagueless teams are managed by their own manager in the UI; the server also lets global commissioners act on them.
+- The frontend remembers the league being viewed in `localStorage` and loads it with `GET /api/state?league=<id>`; the sidebar card and the Leagues page switch leagues, and opening a team's page switches to that team's league. All teams and players are returned; games, standings, and score submissions are scoped to the league. Developer accounts and their team assignments are seeded demo data; accounts become managers by creating a team or being assigned by the commissioner, and managers or the commissioner link roster entries in the app.
 - Seven integration tests passed during the initial implementation, and browser checks covered desktop/mobile layouts, login, role restrictions, saving games, and duplicate jersey validation. Run checks as appropriate when behavior changes; this is historical validation, not a guarantee of future edits.
 
 ## Local setup

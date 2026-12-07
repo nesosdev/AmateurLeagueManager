@@ -24,7 +24,16 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 public class LeagueController {
 
-    public record LeagueState(List<LeagueService.Team> teams, List<LeagueService.Player> players, List<LeagueService.Game> games, List<LeagueService.Standing> standings, List<LeagueService.ScoreSubmission> scoreSubmissions) {}
+    public record LeagueState(
+        LeagueService.League current,
+        boolean commissioner,
+        List<LeagueService.League> leagues,
+        List<LeagueService.Team> teams,
+        List<LeagueService.Player> players,
+        List<LeagueService.Game> games,
+        List<LeagueService.Standing> standings,
+        List<LeagueService.ScoreSubmission> scoreSubmissions
+    ) {}
 
     public record SessionInfo(String username, String displayName, boolean commissioner, List<LeagueService.Membership> memberships, String csrf) {}
 
@@ -87,8 +96,21 @@ public class LeagueController {
     }
 
     @GetMapping("/state")
-    public LeagueState state() {
-        return new LeagueState(league.teams(), league.players(), league.games(), league.standings(), league.scoreSubmissions());
+    public LeagueState state(@RequestParam(name = "league", required = false) String leagueId, Principal user) {
+        List<LeagueService.League> leagues = league.leagues();
+        LeagueService.League current = leagues
+            .stream()
+            .filter(l -> l.id().equals(leagueId))
+            .findFirst()
+            .orElse(leagues.getFirst());
+        String id = current.id();
+        boolean commissioner = user != null && league.isLeagueCommissioner(user.getName(), id);
+        return new LeagueState(current, commissioner, leagues, league.teams(), league.players(), league.games(id), league.standings(id), league.scoreSubmissions(id));
+    }
+
+    @PostMapping("/leagues")
+    public LeagueService.League createLeague(@RequestBody LeagueService.LeagueInput input, Principal user) {
+        return league.createLeague(input, user.getName());
     }
 
     @GetMapping("/join-requests/teams")
@@ -148,12 +170,15 @@ public class LeagueController {
     }
 
     @PostMapping("/teams")
-    public void createTeam(@RequestBody LeagueService.TeamInput input, Principal user) {
-        if (league.isCommissioner(user.getName())) {
-            league.createTeam(input);
-        } else {
-            league.createManagedTeam(input, user.getName());
-        }
+    public LeagueService.Team createTeam(@RequestBody LeagueService.TeamInput input, Principal user) {
+        return league.createManagedTeam(input, user.getName());
+    }
+
+    @PostMapping("/leagues/{leagueId}/teams")
+    public void addLeagueTeam(@PathVariable String leagueId, @RequestBody LeagueService.TeamInput input, Principal user) {
+        league.requireLeague(leagueId);
+        leagueCommissioner(user, leagueId);
+        league.createTeam(leagueId, input);
     }
 
     @PutMapping("/teams/{teamId}")
@@ -176,7 +201,7 @@ public class LeagueController {
 
     @PutMapping("/teams/{teamId}/manager")
     public void assignTeamManager(@PathVariable String teamId, @RequestBody AccountEmailInput input, Principal user) {
-        commissioner(user);
+        leagueCommissioner(user, league.requireTeam(teamId).leagueId());
         league.assignTeamManager(teamId, input.email());
     }
 
@@ -186,10 +211,11 @@ public class LeagueController {
         league.removePlayer(teamId, playerId);
     }
 
-    @PostMapping("/games")
-    public void createGame(@RequestBody LeagueService.GameInput input, Principal user) {
-        commissioner(user);
-        league.saveGame(null, input);
+    @PostMapping("/leagues/{leagueId}/games")
+    public void createGame(@PathVariable String leagueId, @RequestBody LeagueService.GameInput input, Principal user) {
+        league.requireLeague(leagueId);
+        leagueCommissioner(user, leagueId);
+        league.saveGame(leagueId, null, input);
     }
 
     @PostMapping("/games/{gameId}/scores")
@@ -205,19 +231,20 @@ public class LeagueController {
 
     @PostMapping("/scores/{submissionId}/resolve")
     public void resolveDisputedScore(@PathVariable String submissionId, @RequestBody ScoreInput input, Principal user) {
-        commissioner(user);
+        leagueCommissioner(user, league.requireGame(league.gameIdForSubmission(submissionId)).leagueId());
         league.resolveDisputedScore(submissionId, user.getName(), input.homeScore(), input.awayScore());
     }
 
     @PutMapping("/games/{id}")
     public void editGame(@PathVariable String id, @RequestBody LeagueService.GameInput input, Principal user) {
-        commissioner(user);
-        league.saveGame(id, input);
+        String leagueId = league.requireGame(id).leagueId();
+        leagueCommissioner(user, leagueId);
+        league.saveGame(leagueId, id, input);
     }
 
-    private void commissioner(Principal user) {
-        if (!league.isCommissioner(user.getName())) {
-            throw new ResponseStatusException(FORBIDDEN, "Only the commissioner can do that.");
+    private void leagueCommissioner(Principal user, String leagueId) {
+        if (!league.isLeagueCommissioner(user.getName(), leagueId)) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the league commissioner can do that.");
         }
     }
 
@@ -233,7 +260,7 @@ public class LeagueController {
     }
 
     private void rosterPermission(String teamId, Principal user) {
-        if (!league.isCommissioner(user.getName()) && !league.isManagerOfTeam(user.getName(), teamId)) {
+        if (!league.isManagerOfTeam(user.getName(), teamId) && !league.isLeagueCommissioner(user.getName(), league.requireTeam(teamId).leagueId())) {
             throw new ResponseStatusException(FORBIDDEN, "You can only edit a team you manage.");
         }
     }
