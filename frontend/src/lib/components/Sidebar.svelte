@@ -9,7 +9,7 @@
   import Users from "@lucide/svelte/icons/users";
   import type { Component } from "svelte";
   import CountBadge from "$lib/components/CountBadge.svelte";
-  import { app, pendingRequests } from "$lib/league.svelte";
+  import { app, belongsToCurrentLeague, pendingRequests } from "$lib/league.svelte";
   import { route } from "$lib/router.svelte";
   import { cn } from "$lib/utils";
 
@@ -36,11 +36,15 @@
       >AMATEUR<span class="mt-0.5 block font-sans text-[8px] tracking-[2.1px] text-soft max-lg:text-[7px] max-md:text-[6px] max-sm:text-[7px]">LEAGUE MANAGER</span></span
     ></a
   >
-  <a href="#leagues" class="mt-[35px] mb-[31px] grid gap-2 rounded-[9px] border border-line bg-surface px-3.5 py-[18px] transition-[border-color] duration-150 hover:border-green-edge max-sm:hidden">
-    <span class="flex items-center justify-between mini-label">YOUR LEAGUE <span class="text-green">SWITCH ↗</span></span><strong class="text-[14px] break-words">{app.league.current.name}</strong><span
-      class="flex items-center justify-between text-[11px] text-muted">{app.league.current.sport} <span class="green-dot"></span></span
-    >
-  </a>
+  {#if app.session.username && belongsToCurrentLeague()}
+    <a href="#leagues" class="mt-[35px] mb-[31px] grid gap-2 rounded-[9px] border border-line bg-surface px-3.5 py-[18px] transition-[border-color] duration-150 hover:border-green-edge max-sm:hidden">
+      <span class="flex items-center justify-between mini-label">YOUR LEAGUE <span class="text-green">SWITCH ↗</span></span><strong class="text-[14px] break-words">{app.league.current.name}</strong><span
+        class="flex items-center justify-between text-[11px] text-muted">{app.league.current.sport} <span class="green-dot"></span></span
+      >
+    </a>
+  {:else}
+    <div class="mt-5 mb-5 max-sm:hidden" aria-hidden="true"></div>
+  {/if}
   <span class="mx-3.5 mb-3 mini-label max-sm:hidden">WORKSPACE</span>
   <nav aria-label="Main navigation" class="max-sm:mt-[17px] max-sm:flex max-sm:gap-2 max-sm:overflow-x-auto">
     {#each links as [key, label] (key)}

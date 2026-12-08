@@ -34,6 +34,7 @@ public class LeagueController {
         List<LeagueService.Standing> standings,
         List<LeagueService.ScoreSubmission> scoreSubmissions,
         List<TournamentService.Tournament> tournaments,
+        List<TournamentJoinRequestService.Request> tournamentJoinRequests,
         List<LeagueRequestService.LeagueRequest> teamRequests,
         @Schema(types = { "string", "null" }) String inviteCode
     ) {}
@@ -51,6 +52,8 @@ public class LeagueController {
     public record AccountEmailInput(String email) {}
 
     public record JoinRequestInput(String teamId) {}
+
+    public record TournamentJoinRequestInput(String teamId) {}
 
     public record DecisionInput(Boolean approve) {
         boolean approved() {
@@ -88,6 +91,7 @@ public class LeagueController {
     private final LeagueRequestService leagueRequests;
     private final LeaveRequestService leaveRequests;
     private final TournamentService tournaments;
+    private final TournamentJoinRequestService tournamentJoinRequests;
     private final NotificationService notifications;
     private final EmailVerificationService verification;
     private final SecurityContextRepository securityContextRepository;
@@ -98,6 +102,7 @@ public class LeagueController {
         LeagueRequestService leagueRequests,
         LeaveRequestService leaveRequests,
         TournamentService tournaments,
+        TournamentJoinRequestService tournamentJoinRequests,
         NotificationService notifications,
         EmailVerificationService verification,
         SecurityContextRepository securityContextRepository
@@ -107,6 +112,7 @@ public class LeagueController {
         this.leagueRequests = leagueRequests;
         this.leaveRequests = leaveRequests;
         this.tournaments = tournaments;
+        this.tournamentJoinRequests = tournamentJoinRequests;
         this.notifications = notifications;
         this.verification = verification;
         this.securityContextRepository = securityContextRepository;
@@ -149,6 +155,7 @@ public class LeagueController {
             league.standings(id),
             league.scoreSubmissions(id),
             tournaments.forLeague(id, email, commissioner),
+            tournamentJoinRequests.forLeague(id, email, commissioner),
             commissioner ? leagueRequests.pendingForLeague(id) : List.of(),
             commissioner ? league.inviteCode(id) : null
         );
@@ -157,6 +164,25 @@ public class LeagueController {
     @PostMapping("/leagues/{leagueId}/tournaments")
     public void createTournament(@PathVariable String leagueId, @RequestBody TournamentService.TournamentInput input, Principal user) {
         tournaments.create(leagueId, input, user.getName());
+    }
+
+    @PutMapping("/tournaments/{tournamentId}")
+    public void editTournament(@PathVariable String tournamentId, @RequestBody TournamentService.TournamentInput input, Principal user) {
+        TournamentService.Tournament tournament = manageableTournament(user, tournamentId);
+        tournaments.update(tournament, input);
+    }
+
+    @PostMapping("/tournaments/{tournamentId}/join-requests")
+    @ResponseStatus(CREATED)
+    public void requestTournamentEntry(@PathVariable String tournamentId, @RequestBody TournamentJoinRequestInput input, Principal user) {
+        tournamentJoinRequests.submit(user.getName(), tournamentId, input.teamId());
+    }
+
+    @PostMapping("/tournament-join-requests/{requestId}/decision")
+    public void decideTournamentEntry(@PathVariable String requestId, @RequestBody TournamentJoinRequestService.Decision input, Principal user) {
+        TournamentJoinRequestService.Request request = tournamentJoinRequests.require(requestId);
+        TournamentService.Tournament tournament = manageableTournament(user, request.tournamentId());
+        tournamentJoinRequests.decide(tournament, requestId, input);
     }
 
     @PostMapping("/tournaments/{tournamentId}/decision")

@@ -6,7 +6,7 @@
   import StandingsTable from "$lib/components/StandingsTable.svelte";
   import TeamBadge from "$lib/components/TeamBadge.svelte";
   import { date, time } from "$lib/format";
-  import { app, leagueTeams, record, stage, team } from "$lib/league.svelte";
+  import { app, belongsToCurrentLeague, leagueTeams, record, stage, team } from "$lib/league.svelte";
   import { panel, panelHeader, tableFooter, upcomingList, upcomingRow } from "$lib/styles";
   import { cn } from "$lib/utils";
 
@@ -20,7 +20,7 @@
   const seasonStat = "[&_span]:text-[9px] [&_span]:text-muted [&_strong]:block [&_strong]:font-display [&_strong]:text-[27px] [&_strong]:font-semibold";
 </script>
 
-<PageHeading eyebrow="{app.league.current.season.toUpperCase()} / LEAGUE HUB" title="Your league. All here." description="The matchups, the moments, and the race to the top.">
+<PageHeading eyebrow="{app.league.current.season.toUpperCase()} / LEAGUE HUB" title={belongsToCurrentLeague() ? "Your league. All here." : "League hub."} description="The matchups, the moments, and the race to the top.">
   {#snippet action()}<ScheduleButton />{/snippet}
 </PageHeading>
 
