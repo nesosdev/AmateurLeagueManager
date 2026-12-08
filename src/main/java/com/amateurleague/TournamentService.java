@@ -75,7 +75,9 @@ public class TournamentService {
         if (db.update("UPDATE tournaments SET status = ? WHERE id = ? AND status = 'PENDING'", approve ? "APPROVED" : "DENIED", tournament.id()) == 0) {
             throw new ResponseStatusException(CONFLICT, "This tournament has already been reviewed. Refresh the page.");
         }
-        String message = tournament.name() + (approve ? " was approved. You can schedule its matches now." : " was denied by the league commissioner.");
+        String message =
+            tournament.name() +
+            (approve ? (tournament.teamIds().size() == TEAMS ? " was approved. You can schedule its matches now." : " was approved. Fill all four team slots before scheduling matches.") : " was denied by the league commissioner.");
         db.queryForList("SELECT commissioner_id FROM tournaments WHERE id = ? AND commissioner_id IS NOT NULL", String.class, tournament.id()).forEach(userId -> notifications.notifyUser(userId, tournament.leagueId(), message, "#tournaments"));
     }
 
@@ -85,8 +87,8 @@ public class TournamentService {
         String name = LeagueService.text(input.name(), "Tournament name", 60);
         String season = LeagueService.text(input.season(), "Season", 30);
         List<String> teamIds = Objects.requireNonNullElse(input.teamIds(), List.of());
-        if (new HashSet<>(teamIds).size() != TEAMS || teamIds.size() != TEAMS || teamIds.stream().anyMatch(id -> !leagueId.equals(league.requireTeam(id).leagueId()))) {
-            LeagueService.fail("Choose four different teams from this league.");
+        if (new HashSet<>(teamIds).size() != teamIds.size() || teamIds.size() > TEAMS || teamIds.stream().anyMatch(id -> !leagueId.equals(league.requireTeam(id).leagueId()))) {
+            LeagueService.fail("Choose up to four different teams from this league.");
         }
         if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE league_id = ? AND LOWER(name) = LOWER(?) AND status <> 'DENIED'", Integer.class, leagueId, name) > 0) {
             LeagueService.fail("This league already has a tournament with that name.");
@@ -96,6 +98,47 @@ public class TournamentService {
         db.update("INSERT INTO tournaments (id, league_id, name, season, commissioner_id, status, created_at) SELECT ?, ?, ?, ?, id, ?, ? FROM users WHERE email = ?", id, leagueId, name, season, status, LocalDateTime.now(ZoneOffset.UTC), email);
         for (String teamId : teamIds) {
             db.update("INSERT INTO tournament_teams (tournament_id, team_id) VALUES (?, ?)", id, teamId);
+        }
+    }
+
+    @Transactional
+    public void update(Tournament tournament, TournamentInput input) {
+        String name = LeagueService.text(input.name(), "Tournament name", 60);
+        String season = LeagueService.text(input.season(), "Season", 30);
+        List<String> teamIds = Objects.requireNonNullElse(input.teamIds(), List.of());
+        if (new HashSet<>(teamIds).size() != teamIds.size() || teamIds.size() > TEAMS || teamIds.stream().anyMatch(id -> !tournament.leagueId().equals(league.requireTeam(id).leagueId()))) {
+            LeagueService.fail("Choose up to four different teams from this league.");
+        }
+        if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE league_id = ? AND id <> ? AND LOWER(name) = LOWER(?) AND status <> 'DENIED'", Integer.class, tournament.leagueId(), tournament.id(), name) > 0) {
+            LeagueService.fail("This league already has a tournament with that name.");
+        }
+
+        List<String> removedTeamIds = db
+            .queryForList("SELECT team_id FROM tournament_teams WHERE tournament_id = ?", String.class, tournament.id())
+            .stream()
+            .filter(id -> !teamIds.contains(id))
+            .toList();
+        if (!removedTeamIds.isEmpty()) {
+            String placeholders = String.join(",", java.util.Collections.nCopies(removedTeamIds.size(), "?"));
+            List<Object> parameters = new java.util.ArrayList<>();
+            parameters.add(tournament.id());
+            parameters.addAll(removedTeamIds);
+            parameters.addAll(removedTeamIds);
+            db.update("UPDATE games SET status = 'CANCELLED', home_score = NULL, away_score = NULL WHERE tournament_id = ? AND status <> 'FINAL' AND (home_id IN (" + placeholders + ") OR away_id IN (" + placeholders + "))", parameters.toArray());
+            db.update(
+                "UPDATE games SET status = 'CANCELLED', home_score = NULL, away_score = NULL WHERE tournament_id = ? AND phase = 'CHAMPIONSHIP' AND status <> 'FINAL' AND (home_id IN (" +
+                    placeholders +
+                    ") OR away_id IN (" +
+                    placeholders +
+                    ") OR EXISTS (SELECT 1 FROM games s WHERE s.tournament_id = games.tournament_id AND s.phase = 'SEMIFINAL' AND s.status = 'CANCELLED'))",
+                parameters.toArray()
+            );
+        }
+
+        db.update("UPDATE tournaments SET name = ?, season = ? WHERE id = ?", name, season, tournament.id());
+        db.update("DELETE FROM tournament_teams WHERE tournament_id = ?", tournament.id());
+        for (String teamId : teamIds) {
+            db.update("INSERT INTO tournament_teams (tournament_id, team_id) VALUES (?, ?)", tournament.id(), teamId);
         }
     }
 }

@@ -17,6 +17,7 @@ export const app = $state<{
     standings: [],
     scoreSubmissions: [],
     tournaments: [],
+    tournamentJoinRequests: [],
     teamRequests: [],
     inviteCode: null,
   },
@@ -57,9 +58,14 @@ export const teamName = (id: string) => team(id)?.name ?? "";
 
 export const commissioner = () => app.league.commissioner;
 
+export const belongsToLeague = (leagueId: string) => (app.league.current.id === leagueId && commissioner()) || app.session.memberships.some((membership) => app.league.teams.some((team) => team.id === membership.teamId && team.leagueId === leagueId));
+
+export const belongsToCurrentLeague = () => belongsToLeague(app.league.current.id);
+
 export const pendingTournaments = () => app.league.tournaments.filter((t) => t.status === "PENDING");
 
-export const pendingRequests = () => pendingTournaments().length + app.league.teamRequests.length;
+export const pendingRequests = () =>
+  pendingTournaments().length + app.league.teamRequests.length + app.league.tournamentJoinRequests.filter((r) => r.status === "PENDING" && app.league.tournaments.some((t) => t.id === r.tournamentId && t.manageable)).length;
 
 export const tournament = (id: string) => app.league.tournaments.find((t) => t.id === id);
 
@@ -116,6 +122,8 @@ export type ModalKind =
   | "login"
   | "new-league"
   | "new-tournament"
+  | "edit-tournament"
+  | "tournament-join-request"
   | "new-game"
   | "edit-game"
   | "tournament-game"

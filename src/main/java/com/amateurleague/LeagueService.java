@@ -693,6 +693,9 @@ public class LeagueService {
         if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE id = ? AND status = 'APPROVED'", Integer.class, tournamentId) == 0) {
             fail("Matches can be scheduled once the league commissioner approves the tournament.");
         }
+        if (db.queryForObject("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id = ?", Integer.class, tournamentId) < 4) {
+            fail("Fill all four tournament slots before scheduling matches.");
+        }
         if (db.queryForObject("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id = ? AND team_id IN (?, ?)", Integer.class, tournamentId, homeId, awayId) < 2) {
             fail("Both teams must be in this tournament.");
         }

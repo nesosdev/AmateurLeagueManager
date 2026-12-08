@@ -3,8 +3,9 @@
   import GameCard from "$lib/components/GameCard.svelte";
   import StatusTag from "$lib/components/StatusTag.svelte";
   import TeamBadge from "$lib/components/TeamBadge.svelte";
+  import TournamentJoinRequestRow from "$lib/components/TournamentJoinRequestRow.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { app, commissioner, openModal, teamName } from "$lib/league.svelte";
+  import { app, commissioner, managedTeamIds, openModal, team, teamName } from "$lib/league.svelte";
 
   let { tournament }: { tournament: Tournament } = $props();
 
@@ -12,6 +13,14 @@
   const semis = $derived(games.filter((g) => g.phase === "SEMIFINAL"));
   const finals = $derived(games.filter((g) => g.phase === "CHAMPIONSHIP"));
   const approved = $derived(tournament.status === "APPROVED");
+  const openSlots = $derived(4 - tournament.teamIds.length);
+  const managedTeamIdsInLeague = $derived(managedTeamIds().filter((id) => team(id)?.leagueId === tournament.leagueId));
+  const availableRequestTeams = $derived(
+    managedTeamIdsInLeague.filter((id) => !tournament.teamIds.includes(id) && !app.league.tournamentJoinRequests.some((request) => request.tournamentId === tournament.id && request.teamId === id && request.status === "PENDING")),
+  );
+  const incomingRequests = $derived(app.league.tournamentJoinRequests.filter((request) => request.tournamentId === tournament.id && request.status === "PENDING"));
+  const ownRequests = $derived(app.league.tournamentJoinRequests.filter((request) => request.tournamentId === tournament.id && managedTeamIdsInLeague.includes(request.teamId)));
+  const replacementTeams = $derived(tournament.teamIds.map((id) => ({ id, name: teamName(id) })));
   const column = "grid content-start gap-[19px] [&>.mini-label]:px-[3px]";
   const placeholder = "rounded-lg border border-dashed border-edge bg-sunken p-[30px] text-xs leading-[1.8] text-muted";
 </script>
@@ -30,10 +39,38 @@
         {/each}
       </div>
     </div>
-    {#if tournament.manageable && approved}
-      <Button onclick={() => openModal("tournament-game", tournament.id)}>＋ Add match</Button>
+    {#if tournament.manageable && (tournament.status === "APPROVED" || tournament.status === "PENDING")}
+      <div class="flex gap-2">
+        <Button variant="secondary" onclick={() => openModal("edit-tournament", tournament.id)}>Edit tournament</Button>
+        {#if approved && openSlots === 0}<Button onclick={() => openModal("tournament-game", tournament.id)}>＋ Add match</Button>{/if}
+      </div>
+    {/if}
+    {#if approved && availableRequestTeams.length && app.session.username}
+      <Button variant="secondary" onclick={() => openModal("tournament-join-request", tournament.id)}>Request entry</Button>
     {/if}
   </div>
+  {#if approved && openSlots > 0}
+    <p class="mb-4 text-xs text-muted">{openSlots} of 4 team slots {openSlots === 1 ? "is" : "are"} open. Fill all four slots before scheduling matches.</p>
+  {/if}
+  {#if tournament.manageable && tournament.teamIds.some((id) => !team(id)?.leagueId || team(id)?.leagueId !== tournament.leagueId)}
+    <p class="mb-4 text-xs text-muted">A team that leaves the league must be removed from the tournament before more matches can be scheduled.</p>
+  {/if}
+  {#if ownRequests.length && !tournament.manageable}
+    <p class="mb-4 text-xs text-muted">Your team’s entry request: {ownRequests.at(0)?.status.toLowerCase()}.</p>
+  {/if}
+  {#if tournament.manageable && incomingRequests.length}
+    <section class="mb-6 rounded-lg border border-edge bg-panel" aria-label="Tournament entry requests">
+      <div class="border-b border-line px-4 py-3">
+        <h3 class="font-display text-lg">Entry requests</h3>
+        <p class="text-[11px] text-muted">Approving a request fills an open slot. If all four slots are full, choose a team to replace; its unplayed matches will be cancelled.</p>
+      </div>
+      <ul>
+        {#each incomingRequests as request (request.id)}
+          <TournamentJoinRequestRow {request} teams={replacementTeams} needsReplacement={openSlots === 0} />
+        {/each}
+      </ul>
+    </section>
+  {/if}
   {#if approved}
     <div class="grid grid-cols-[1fr_55px_1fr] items-center gap-2.5 max-sm:grid-cols-1 max-sm:gap-[25px]">
       <div class={column}>

@@ -627,7 +627,10 @@ class LeagueApplicationTests {
         var blank = post("/leagues/oakwood/tournaments", tournament(" ", "wolves", "bears", "hawks", "tigers"));
         assertEquals(400, blank.statusCode());
         assertEquals("Tournament name is required (maximum 60 characters).", json.readTree(blank.body()).get("message").asString());
-        assertEquals(400, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks")).statusCode());
+        assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Open Slots Classic", "wolves", "bears", "hawks")).statusCode());
+        assertEquals(3, tournamentNamed("Open Slots Classic").get("teamIds").size());
+        assertEquals(200, post("/leagues/oakwood/tournaments", tournament("Open Field Classic")).statusCode());
+        assertEquals(0, tournamentNamed("Open Field Classic").get("teamIds").size());
         assertEquals(400, post("/leagues/oakwood/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "hawks")).statusCode());
         assertEquals(400, post("/leagues/oakwood/tournaments", tournament("oakwood cup", "wolves", "bears", "hawks", "tigers")).statusCode());
         assertEquals(404, post("/leagues/missing/tournaments", tournament("Spring Classic", "wolves", "bears", "hawks", "tigers")).statusCode());

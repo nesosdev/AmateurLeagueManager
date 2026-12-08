@@ -13,6 +13,7 @@
   import SubmitScoreForm from "./SubmitScoreForm.svelte";
   import TeamForm from "./TeamForm.svelte";
   import TournamentForm from "./TournamentForm.svelte";
+  import TournamentJoinRequestForm from "./TournamentJoinRequestForm.svelte";
 </script>
 
 {#if modal.kind === "login"}
@@ -21,6 +22,10 @@
   <LeagueForm />
 {:else if modal.kind === "new-tournament"}
   <TournamentForm />
+{:else if modal.kind === "edit-tournament"}
+  <TournamentForm />
+{:else if modal.kind === "tournament-join-request"}
+  <TournamentJoinRequestForm />
 {:else if modal.kind === "new-game" || modal.kind === "edit-game" || modal.kind === "tournament-game"}
   <GameForm />
 {:else if modal.kind === "new-team" || modal.kind === "edit-team"}

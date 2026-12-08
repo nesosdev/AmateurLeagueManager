@@ -1,14 +1,4 @@
 <script lang="ts">
-<<<<<<< HEAD
-    import { api, apiBlob } from "$lib/api";
-    import { Button } from "$lib/components/ui/button";
-    import {
-      app,
-      openModal,
-      refresh,
-      showToast,
-    } from "$lib/league.svelte";
-=======
   import { api, apiBlob } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
   import { titleCase } from "$lib/format";
@@ -23,34 +13,19 @@
     return roles.length ? roles.map(titleCase).join(", ") : "League account";
   };
 
-  const accountTeams = () =>
-    app.session.memberships
-      .map((membership) => teamName(membership.teamId))
-      .filter(Boolean)
-      .join(", ");
->>>>>>> 0555a27103a46dfe72c2eae116fbc8f08e096ece
+  const accountTeams = () => {
+    const membershipTeams = app.session.memberships.map((membership) => membership.teamName || teamName(membership.teamId)).filter(Boolean);
+    return [...new Set(membershipTeams)].join(", ");
+  };
 
   let profileOpen = $state(false);
   let profilePhoto = $state("");
   let photoInput = $state<HTMLInputElement>();
   let photoRequest = 0;
-  
-  const profileName = $derived(
-      app.session.displayName || app.session.username
-    );
 
-    const profileRole = $derived(
-      app.session.commissioner
-        ? "Commissioner"
-        : app.session.memberships.some((membership) => membership.role === "MANAGER")
-          ? "Manager"
-          : "Player"
-    );
+  const profileName = $derived(app.session.displayName || app.session.username);
 
-    const profileTeams = $derived(
-      app.session.memberships.map((membership) => membership.teamName).join(", ") ||
-        "No team yet"
-    );
+  const profileTeams = $derived(accountTeams() || "No team yet");
 
   async function loadProfilePhoto() {
     const request = ++photoRequest;
@@ -143,10 +118,6 @@
 
 <div class="flex items-center gap-2.5">
   {#if app.session.username}
-<<<<<<< HEAD
-
-=======
->>>>>>> 0555a27103a46dfe72c2eae116fbc8f08e096ece
     <div class="relative" role="presentation" onmouseenter={() => (profileOpen = true)} onmouseleave={() => (profileOpen = false)}>
       <button
         type="button"
@@ -179,11 +150,7 @@
                 {profileName}
               </strong>
               <span class="text-xs text-muted">
-<<<<<<< HEAD
                 {profileTeams}
-=======
-                {accountTeams() || "League account"}
->>>>>>> 0555a27103a46dfe72c2eae116fbc8f08e096ece
               </span>
             </div>
           </div>
@@ -192,11 +159,7 @@
 
           <div class="flex items-center justify-between text-xs">
             <span class="text-muted">Current role</span>
-<<<<<<< HEAD
-            <strong>{profileRole}</strong>
-=======
             <strong>{accountRole()}</strong>
->>>>>>> 0555a27103a46dfe72c2eae116fbc8f08e096ece
           </div>
 
           <button type="button" onclick={() => photoInput?.click()} class="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-medium transition hover:bg-panel-hover"> Edit profile picture </button>

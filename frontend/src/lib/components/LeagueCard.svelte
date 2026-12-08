@@ -25,10 +25,6 @@
   {#if current && commissioner()}<LeaguePrivacy league={app.league.current} />{/if}
   <div class="mt-[22px] flex items-center justify-between gap-3 border-t border-line pt-[17px] text-[11px]">
     <span>{league.teamCount} {league.teamCount === 1 ? "team" : "teams"}</span>
-    {#if current}
-      <span class="text-green">Viewing now</span>
-    {:else}
-      <Button variant="text" onclick={open}>Open league ↗</Button>
-    {/if}
+    <Button variant="text" onclick={open}>{current ? "Open overview" : "Open league ↗"}</Button>
   </div>
 </article>

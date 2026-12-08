@@ -3,7 +3,7 @@
   import SelectField from "$lib/components/SelectField.svelte";
   import { Button } from "$lib/components/ui/button";
   import { titleCase } from "$lib/format";
-  import { act, app, requestableTeamIds, teamName } from "$lib/league.svelte";
+  import { act, app, belongsToLeague, requestableTeamIds, teamName } from "$lib/league.svelte";
 
   let { league, inviteCode }: { league: League; inviteCode: string | null } = $props();
 
@@ -44,6 +44,8 @@
     {#if teamIds.length > 1}
       <SelectField bind:value={teamId} {options} label="Team to enter" class="w-auto min-w-0 flex-1" />
     {/if}
-    <Button type="submit" size="small" disabled={!chosen || saving}>{teamIds.length === 1 ? `Enter ${teamName(chosen ?? "")}` : "Request to join"}</Button>
+    <Button type="submit" size="small" disabled={!chosen || saving}>Request to join</Button>
   </form>
+{:else if app.session.username && !belongsToLeague(league.id) && !history.length}
+  <p class="mt-4 text-[11px] text-muted">Create a team first, then request to join this league. The commissioner must approve the request.</p>
 {/if}
