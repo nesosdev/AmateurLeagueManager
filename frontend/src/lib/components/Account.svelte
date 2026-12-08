@@ -13,16 +13,19 @@
     return roles.length ? roles.map(titleCase).join(", ") : "League account";
   };
 
-  const accountTeams = () =>
-    app.session.memberships
-      .map((membership) => teamName(membership.teamId))
-      .filter(Boolean)
-      .join(", ");
+  const accountTeams = () => {
+    const membershipTeams = app.session.memberships.map((membership) => membership.teamName || teamName(membership.teamId)).filter(Boolean);
+    return [...new Set(membershipTeams)].join(", ");
+  };
 
   let profileOpen = $state(false);
   let profilePhoto = $state("");
   let photoInput = $state<HTMLInputElement>();
   let photoRequest = 0;
+
+  const profileName = $derived(app.session.displayName || app.session.username);
+
+  const profileTeams = $derived(accountTeams() || "No team yet");
 
   async function loadProfilePhoto() {
     const request = ++photoRequest;
@@ -122,12 +125,12 @@
         aria-label="Open profile"
         aria-expanded={profileOpen}
         class="grid size-[30px] place-items-center overflow-hidden rounded-full border border-edge bg-green-tint text-xs font-bold text-green"
-        title={titleCase(app.session.username)}
+        title={profileName}
       >
         {#if profilePhoto}
           <img src={profilePhoto} alt="Profile" class="size-full rounded-full object-cover" />
         {:else}
-          {app.session.username.charAt(0).toUpperCase()}
+          {profileName.charAt(0).toUpperCase()}
         {/if}
       </button>
 
@@ -138,16 +141,16 @@
               {#if profilePhoto}
                 <img src={profilePhoto} alt="Profile" class="size-full rounded-full object-cover" />
               {:else}
-                {app.session.username.charAt(0).toUpperCase()}
+                {profileName.charAt(0).toUpperCase()}
               {/if}
             </div>
 
             <div class="min-w-0">
               <strong class="block truncate text-sm">
-                {titleCase(app.session.username)}
+                {profileName}
               </strong>
               <span class="text-xs text-muted">
-                {accountTeams() || "League account"}
+                {profileTeams}
               </span>
             </div>
           </div>
