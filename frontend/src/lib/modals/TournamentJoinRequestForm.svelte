@@ -32,7 +32,7 @@
 </script>
 
 <FormDialog title="Request tournament entry" submitText="Send request" onsubmit={save}>
-  <p class={formHelp}>Choose a team you manage in {parent.name}'s league. Requests go to the tournament commissioner; accepting one replaces a current participant.</p>
+  <p class={formHelp}>Choose a team you manage in {parent.name}'s league. An approved request fills an open slot; if the tournament is full, the commissioner chooses a participant to replace.</p>
   <div class={formGrid}>
     <Label class="col-span-full">Team<SelectField bind:value={teamId} {options} label="Team to enter" /></Label>
   </div>

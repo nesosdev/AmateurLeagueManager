@@ -163,19 +163,29 @@ public class TournamentJoinRequestService {
             throw new ResponseStatusException(CONFLICT, "Only approved tournaments can accept teams.");
         }
         if (decision.approved()) {
-            if (decision.replaceTeamId() == null || !tournament.teamIds().contains(decision.replaceTeamId())) {
-                throw new ResponseStatusException(BAD_REQUEST, "Choose one of the current tournament teams to replace.");
+            if (tournament.teamIds().contains(request.teamId())) {
+                throw new ResponseStatusException(CONFLICT, "This team is already in the tournament.");
             }
             List<String> teamIds = new ArrayList<>(tournament.teamIds());
-            teamIds.set(teamIds.indexOf(decision.replaceTeamId()), request.teamId());
+            String replacedTeamId = null;
+            if (teamIds.size() < 4) {
+                teamIds.add(request.teamId());
+            } else {
+                if (decision.replaceTeamId() == null || !teamIds.contains(decision.replaceTeamId())) {
+                    throw new ResponseStatusException(BAD_REQUEST, "Choose one of the current tournament teams to replace.");
+                }
+                replacedTeamId = decision.replaceTeamId();
+                teamIds.set(teamIds.indexOf(replacedTeamId), request.teamId());
+            }
             tournaments.update(tournament, new TournamentService.TournamentInput(tournament.name(), tournament.season(), teamIds));
+            decision = new Decision(true, replacedTeamId);
         }
         if (db.update("UPDATE tournament_join_requests SET status = ? WHERE id = ? AND status = 'PENDING'", decision.approved() ? "APPROVED" : "DENIED", requestId) == 0) {
             throw new ResponseStatusException(CONFLICT, "This request has already been decided. Refresh the page.");
         }
         String result = decision.approved() ? "joined" : "was not selected for";
         notifications.notifyUser(request.userId(), tournament.leagueId(), request.teamName() + " " + result + " " + tournament.name() + ".", "#tournaments");
-        if (decision.approved()) {
+        if (decision.approved() && decision.replaceTeamId() != null) {
             notifications.notifyTeamManagers(decision.replaceTeamId(), tournament.leagueId(), "Your team was replaced in " + tournament.name() + " after a team entry request was approved. Its unplayed matches were cancelled.", "#tournaments");
         }
     }

@@ -75,7 +75,9 @@ public class TournamentService {
         if (db.update("UPDATE tournaments SET status = ? WHERE id = ? AND status = 'PENDING'", approve ? "APPROVED" : "DENIED", tournament.id()) == 0) {
             throw new ResponseStatusException(CONFLICT, "This tournament has already been reviewed. Refresh the page.");
         }
-        String message = tournament.name() + (approve ? " was approved. You can schedule its matches now." : " was denied by the league commissioner.");
+        String message =
+            tournament.name() +
+            (approve ? (tournament.teamIds().size() == TEAMS ? " was approved. You can schedule its matches now." : " was approved. Fill all four team slots before scheduling matches.") : " was denied by the league commissioner.");
         db.queryForList("SELECT commissioner_id FROM tournaments WHERE id = ? AND commissioner_id IS NOT NULL", String.class, tournament.id()).forEach(userId -> notifications.notifyUser(userId, tournament.leagueId(), message, "#tournaments"));
     }
 
@@ -85,8 +87,8 @@ public class TournamentService {
         String name = LeagueService.text(input.name(), "Tournament name", 60);
         String season = LeagueService.text(input.season(), "Season", 30);
         List<String> teamIds = Objects.requireNonNullElse(input.teamIds(), List.of());
-        if (new HashSet<>(teamIds).size() != TEAMS || teamIds.size() != TEAMS || teamIds.stream().anyMatch(id -> !leagueId.equals(league.requireTeam(id).leagueId()))) {
-            LeagueService.fail("Choose four different teams from this league.");
+        if (new HashSet<>(teamIds).size() != teamIds.size() || teamIds.size() > TEAMS || teamIds.stream().anyMatch(id -> !leagueId.equals(league.requireTeam(id).leagueId()))) {
+            LeagueService.fail("Choose up to four different teams from this league.");
         }
         if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE league_id = ? AND LOWER(name) = LOWER(?) AND status <> 'DENIED'", Integer.class, leagueId, name) > 0) {
             LeagueService.fail("This league already has a tournament with that name.");
@@ -104,8 +106,8 @@ public class TournamentService {
         String name = LeagueService.text(input.name(), "Tournament name", 60);
         String season = LeagueService.text(input.season(), "Season", 30);
         List<String> teamIds = Objects.requireNonNullElse(input.teamIds(), List.of());
-        if (new HashSet<>(teamIds).size() != TEAMS || teamIds.size() != TEAMS || teamIds.stream().anyMatch(id -> !tournament.leagueId().equals(league.requireTeam(id).leagueId()))) {
-            LeagueService.fail("Choose four different teams from this league.");
+        if (new HashSet<>(teamIds).size() != teamIds.size() || teamIds.size() > TEAMS || teamIds.stream().anyMatch(id -> !tournament.leagueId().equals(league.requireTeam(id).leagueId()))) {
+            LeagueService.fail("Choose up to four different teams from this league.");
         }
         if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE league_id = ? AND id <> ? AND LOWER(name) = LOWER(?) AND status <> 'DENIED'", Integer.class, tournament.leagueId(), tournament.id(), name) > 0) {
             LeagueService.fail("This league already has a tournament with that name.");

@@ -13,6 +13,7 @@
   const semis = $derived(games.filter((g) => g.phase === "SEMIFINAL"));
   const finals = $derived(games.filter((g) => g.phase === "CHAMPIONSHIP"));
   const approved = $derived(tournament.status === "APPROVED");
+  const openSlots = $derived(4 - tournament.teamIds.length);
   const managedTeamIdsInLeague = $derived(managedTeamIds().filter((id) => team(id)?.leagueId === tournament.leagueId));
   const availableRequestTeams = $derived(
     managedTeamIdsInLeague.filter((id) => !tournament.teamIds.includes(id) && !app.league.tournamentJoinRequests.some((request) => request.tournamentId === tournament.id && request.teamId === id && request.status === "PENDING")),
@@ -41,13 +42,16 @@
     {#if tournament.manageable && (tournament.status === "APPROVED" || tournament.status === "PENDING")}
       <div class="flex gap-2">
         <Button variant="secondary" onclick={() => openModal("edit-tournament", tournament.id)}>Edit tournament</Button>
-        {#if approved}<Button onclick={() => openModal("tournament-game", tournament.id)}>＋ Add match</Button>{/if}
+        {#if approved && openSlots === 0}<Button onclick={() => openModal("tournament-game", tournament.id)}>＋ Add match</Button>{/if}
       </div>
     {/if}
     {#if approved && availableRequestTeams.length && app.session.username}
       <Button variant="secondary" onclick={() => openModal("tournament-join-request", tournament.id)}>Request entry</Button>
     {/if}
   </div>
+  {#if approved && openSlots > 0}
+    <p class="mb-4 text-xs text-muted">{openSlots} of 4 team slots {openSlots === 1 ? "is" : "are"} open. Fill all four slots before scheduling matches.</p>
+  {/if}
   {#if tournament.manageable && tournament.teamIds.some((id) => !team(id)?.leagueId || team(id)?.leagueId !== tournament.leagueId)}
     <p class="mb-4 text-xs text-muted">A team that leaves the league must be removed from the tournament before more matches can be scheduled.</p>
   {/if}
@@ -58,11 +62,11 @@
     <section class="mb-6 rounded-lg border border-edge bg-panel" aria-label="Tournament entry requests">
       <div class="border-b border-line px-4 py-3">
         <h3 class="font-display text-lg">Entry requests</h3>
-        <p class="text-[11px] text-muted">Approving a request replaces the selected team; its unplayed tournament matches will be cancelled.</p>
+        <p class="text-[11px] text-muted">Approving a request fills an open slot. If all four slots are full, choose a team to replace; its unplayed matches will be cancelled.</p>
       </div>
       <ul>
         {#each incomingRequests as request (request.id)}
-          <TournamentJoinRequestRow {request} teams={replacementTeams} />
+          <TournamentJoinRequestRow {request} teams={replacementTeams} needsReplacement={openSlots === 0} />
         {/each}
       </ul>
     </section>
