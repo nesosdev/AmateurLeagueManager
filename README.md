@@ -10,19 +10,21 @@ The interface takes inspiration from fantasy-football dashboards: dark surfaces,
 
 ## What works today
 
-- Public league dashboard with recent results, the next matchup, standings, and upcoming games.
+- Multiple leagues. Any signed-in account can start a league with a name, sport, and season label and becomes its commissioner. The Leagues page searches and switches between leagues; every page shows the league being viewed.
+- Public league dashboard with recent results, the next matchup, standings, and upcoming games; spectators can copy and share a standings link without signing in.
 - Responsive layouts for desktop and phone browsers.
 - Account sign-up with email verification, and roles that come from what each account manages or plays for.
-- Commissioner tools to create teams, add/remove roster entries, schedule games, reschedule games, mark postponements/cancellations, and record or correct scores.
-- Any signed-in account can create a team and becomes its manager. Managers edit their own team's name, abbreviation, and color, add/remove players, and link roster entries to accounts.
+- League commissioner tools to add teams to their league, add/remove roster entries, schedule games, reschedule games, mark postponements/cancellations, and record or correct scores.
+- Any signed-in account can create a team and becomes its manager. The team starts without a league; its manager asks to enter it into a league from the Leagues page and follows the request there. The league commissioner approves or denies it on the **Requests** page. A commissioner can make a league private: it disappears from the Leagues page search, and teams join through the invite link shown on its card. Managers edit their own team's name, abbreviation, and color, add/remove players, and link roster entries to accounts.
+- In-app notifications: the bell in the header lists decisions on your requests, links to what changed, and marks them read.
 - Read-only league, roster, and schedule access for players and visitors.
 - Team pages show league rank, season record, and season activity. Postponed games count as remaining; cancelled games do not.
 - Accounts can send join requests and view pending, approved, or denied history. Assigned managers see incoming pending requests and approve or deny them; an approved participant is added to the roster with a position and jersey number.
 - Automatic regular-season standings calculated from final results.
-- One four-team postseason cup with two semifinals and one championship. Matchups and advancement are entered manually.
+- Tournaments: any signed-in account can create one in a league with four of its teams and becomes its tournament commissioner. Each has two semifinals and one championship, entered manually. Tournaments from anyone other than the league commissioner wait for the league commissioner to approve or deny them on the **Requests** page before matches can be scheduled; approved matches appear on team and league schedules.
 - Local database persistence across restarts.
 
-The first launch seeds a **fictional Oakwood Football league** with six teams, 36 players, 15 completed games, and three upcoming games. This is sample data, not a live sports feed. Season names and league branding are currently fixed in the interface.
+The first launch seeds a **fictional Oakwood Football league** with six teams, 36 players, 15 completed games, and three upcoming games. This is sample data, not a live sports feed.
 
 ## Stack
 
@@ -131,7 +133,8 @@ Roles come from the account, not from a setting:
 
 | Role | Who | Permissions |
 | --- | --- | --- |
-| Commissioner | Developer accounts, plus any email listed in `ALM_COMMISSIONER_EMAILS` when it signs up | Create and edit teams; manage any roster; assign team managers; schedule games; enter/correct results; resolve score disputes |
+| Commissioner | Developer accounts, plus any email listed in `ALM_COMMISSIONER_EMAILS` when it signs up | Everything a league commissioner can do, in every league |
+| League commissioner | An account that created a league (**Create league** on the Leagues page) | In that league: add and edit teams; manage rosters; assign team managers; schedule games; enter/correct results; resolve score disputes; approve or deny tournament and team requests |
 | Manager | An account that created a team (**Create team** on the Teams page), or one the commissioner assigned (**Assign manager** on a roster page) | Edit that team's details, manage its roster, link roster entries to accounts, and submit or confirm that team's scores |
 | Player | An account linked to a roster entry (**Link account** on a roster page) | Read league information; the team appears under **My team**; accounts can request to join other teams |
 | Public visitor | Not signed in | Read-only access |
@@ -166,6 +169,10 @@ Teams without an assigned account manager do not accept requests. Existing membe
 
 `team_join_requests` stores the participant's `user_id`, `team_id`, `status` (`PENDING`, `APPROVED`, `DENIED`), and UTC `requested_at`. The authenticated endpoints are `GET /api/join-requests` (own history), `GET /api/join-requests/teams` (available teams), `POST /api/join-requests` with `{ "teamId": "..." }`, `GET /api/teams/{teamId}/join-requests` (assigned manager's pending inbox), and `POST /api/join-requests/{requestId}/decision` with `{ "approve": true, "position": "WR", "number": 88 }` or `{ "approve": false }` (assigned manager only). A decision updates the existing request so history is retained.
 
+### Leave a team
+
+Linked participants can request to leave from their team page. The assigned manager sees pending leave requests in the same team page and can approve or deny them. Approval removes the participant's linked roster entry; denial leaves the roster unchanged. Requests remain in the participant's history. The authenticated endpoints are `GET /api/leave-requests` (own history), `POST /api/leave-requests` with `{ "teamId": "..." }`, `GET /api/teams/{teamId}/leave-requests` (assigned manager's pending inbox), and `POST /api/leave-requests/{requestId}/decision` with `{ "approve": true }` or `{ "approve": false }` (assigned manager only).
+
 ## Game and standings rules
 
 - Every game has two different teams, a week, a kickoff, and a location. Times are entered and displayed as **America/New_York local time**; there is no automatic scheduling or reminder service.
@@ -175,9 +182,9 @@ Teams without an assigned account manager do not accept requests. Existing membe
 - Win percentage is `(wins + 0.5 × ties) / games played`. Teams with no games show `.000`.
 - Standings sort by win percentage, then point differential. Exact ties use a stable team-ID order for display; this is not an official playoff seeding rule.
 - Correcting a score recalculates standings; totals are derived rather than separately stored.
-- The cup has at most two active semifinals with four distinct teams and one active championship. Tournament games cannot end tied.
+- Each tournament has at most two active semifinals with four distinct teams and one active championship. Tournament games cannot end tied.
 - Both semifinal results must be final before the commissioner manually schedules the championship between their winners. Its kickoff must be after both semifinals.
-- Cancel the championship before changing a semifinal winner. Cancelled cup games do not reserve a bracket slot.
+- Cancel the championship before changing a semifinal winner. Cancelled tournament games do not reserve a bracket slot.
 - Jersey numbers range from 0 through 99 and must be unique within a roster.
 
 ## Data and project structure
@@ -187,7 +194,7 @@ src/main/java/com/amateurleague/
   LeagueApplication.java    Application entry point
   SecurityConfig.java       Developer accounts and session security
   LeagueController.java     HTTP endpoints and role checks
-  LeagueService.java        Validation, SQL queries, standings, cup rules
+  LeagueService.java        Validation, SQL queries, standings, tournament rules
   DemoData.java             Fictional season seeded only into an empty database
 src/main/resources/
   application.properties   Local server and database configuration
@@ -221,11 +228,11 @@ Tests cover public read access, CSRF enforcement, developer logins, roles derive
 ## Small next steps
 
 1. Agree on story ownership across the five developers.
-2. Add configurable league/season settings.
+2. Add multiple seasons per league.
 3. Add email delivery for verification codes.
 4. Consider reminders and historical seasons later.
 
-Automatic scheduling, SMS/email, player performance statistics, uploads, multiple leagues, and real-time updates are intentionally outside this first implementation. Refresh the page to see changes made in another browser session. Concurrent commissioner edits currently use last-write-wins; there is no edit-version conflict UI or audit log.
+Automatic scheduling, SMS/email, player performance statistics, uploads, and real-time updates are intentionally outside this first implementation. Refresh the page to see changes made in another browser session. Concurrent commissioner edits currently use last-write-wins; there is no edit-version conflict UI or audit log.
 
 ## Team
 

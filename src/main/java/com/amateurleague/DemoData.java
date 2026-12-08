@@ -38,6 +38,7 @@ public class DemoData implements CommandLineRunner {
         if (db.queryForObject("SELECT COUNT(*) FROM teams", Integer.class) > 0) {
             return;
         }
+        db.update("MERGE INTO leagues (id, name, sport, season, commissioner_id, created_at) KEY (id) SELECT 'oakwood', 'Oakwood Football', 'American football', 'Fall 2026', id, ? FROM users WHERE email = ?", now(), email(DEVELOPERS[0][0]));
         String[][] teams = {
             { "wolves", "Lakewood Wolves", "LW", "#b4ed62", "Rudra" },
             { "bears", "Brookside Bears", "BB", "#f3b672", "Ryan" },
@@ -47,7 +48,7 @@ public class DemoData implements CommandLineRunner {
             { "falcons", "Eastside Falcons", "EF", "#6bd0c1", "Alex" },
         };
         for (String[] t : teams) {
-            db.update("INSERT INTO teams VALUES (?, ?, ?, ?, ?)", (Object[]) t);
+            db.update("INSERT INTO teams (id, name, abbreviation, color, manager, league_id) VALUES (?, ?, ?, ?, ?, 'oakwood')", (Object[]) t);
         }
         String[][] names = {
             { "Jordan Ellis", "Marcus Reed", "Dylan Brooks", "Cameron Hayes", "Tyler Bennett", "Sam Parker" },
@@ -82,6 +83,10 @@ public class DemoData implements CommandLineRunner {
                 );
             }
         }
+        db.update("MERGE INTO tournaments (id, league_id, name, season, status, created_at) KEY (id) VALUES ('oakwood-cup', 'oakwood', 'Oakwood Cup', 'Fall 2026', 'APPROVED', ?)", now());
+        for (String team : new String[] { "wolves", "bears", "hawks", "tigers" }) {
+            db.update("MERGE INTO tournament_teams (tournament_id, team_id) KEY (tournament_id, team_id) VALUES ('oakwood-cup', ?)", team);
+        }
         game("week6-0", "wolves", "hawks", "2026-11-06T19:00", 6, "REGULAR", "SCHEDULED", null, null);
         game("week6-1", "bears", "tigers", "2026-11-07T13:00", 6, "REGULAR", "SCHEDULED", null, null);
         game("week6-2", "mustangs", "falcons", "2026-11-07T15:00", 6, "REGULAR", "SCHEDULED", null, null);
@@ -99,6 +104,18 @@ public class DemoData implements CommandLineRunner {
     }
 
     private void game(String id, String home, String away, String time, int week, String phase, String status, Integer hs, Integer as) {
-        db.update("INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, home, away, time, "Oakwood Community Field", week, phase, status, hs, as);
+        db.update(
+            "INSERT INTO games (id, league_id, home_id, away_id, kickoff, location, week, phase, status, home_score, away_score) VALUES (?, 'oakwood', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            id,
+            home,
+            away,
+            time,
+            "Oakwood Community Field",
+            week,
+            phase,
+            status,
+            hs,
+            as
+        );
     }
 }

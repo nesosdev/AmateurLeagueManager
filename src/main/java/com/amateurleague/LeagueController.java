@@ -24,13 +24,48 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 public class LeagueController {
 
-    public record LeagueState(List<LeagueService.Team> teams, List<LeagueService.Player> players, List<LeagueService.Game> games, List<LeagueService.Standing> standings, List<LeagueService.ScoreSubmission> scoreSubmissions) {}
+    public record LeagueState(
+        LeagueService.League current,
+        boolean commissioner,
+        List<LeagueService.League> leagues,
+        List<LeagueService.Team> teams,
+        List<LeagueService.Player> players,
+        List<LeagueService.Game> games,
+        List<LeagueService.Standing> standings,
+        List<LeagueService.ScoreSubmission> scoreSubmissions,
+        List<TournamentService.Tournament> tournaments,
+        List<LeagueRequestService.LeagueRequest> teamRequests,
+        @Schema(types = { "string", "null" }) String inviteCode
+    ) {}
 
-    public record SessionInfo(String username, String displayName, boolean commissioner, List<LeagueService.Membership> memberships, String csrf) {}
+    public record SessionInfo(
+        String username,
+        String displayName,
+        boolean commissioner,
+        List<LeagueService.Membership> memberships,
+        List<LeagueRequestService.LeagueRequest> leagueRequests,
+        List<NotificationService.Notification> notifications,
+        String csrf
+    ) {}
 
     public record AccountEmailInput(String email) {}
 
     public record JoinRequestInput(String teamId) {}
+
+    public record DecisionInput(Boolean approve) {
+        boolean approved() {
+            if (approve == null) {
+                throw new ResponseStatusException(BAD_REQUEST, "Choose approve or deny.");
+            }
+            return approve;
+        }
+    }
+
+    public record LeagueRequestInput(String teamId, @Schema(types = { "string", "null" }) String inviteCode) {}
+
+    public record PrivacyInput(Boolean inviteOnly) {}
+
+    public record LeaveRequestInput(String teamId) {}
 
     public record JoinDecisionInput(Boolean approve, @Schema(types = { "string", "null" }) String position, @Schema(types = { "integer", "null" }) Integer number) {}
 
@@ -50,12 +85,29 @@ public class LeagueController {
 
     private final LeagueService league;
     private final JoinRequestService joinRequests;
+    private final LeagueRequestService leagueRequests;
+    private final LeaveRequestService leaveRequests;
+    private final TournamentService tournaments;
+    private final NotificationService notifications;
     private final EmailVerificationService verification;
     private final SecurityContextRepository securityContextRepository;
 
-    public LeagueController(LeagueService league, JoinRequestService joinRequests, EmailVerificationService verification, SecurityContextRepository securityContextRepository) {
+    public LeagueController(
+        LeagueService league,
+        JoinRequestService joinRequests,
+        LeagueRequestService leagueRequests,
+        LeaveRequestService leaveRequests,
+        TournamentService tournaments,
+        NotificationService notifications,
+        EmailVerificationService verification,
+        SecurityContextRepository securityContextRepository
+    ) {
         this.league = league;
         this.joinRequests = joinRequests;
+        this.leagueRequests = leagueRequests;
+        this.leaveRequests = leaveRequests;
+        this.tournaments = tournaments;
+        this.notifications = notifications;
         this.verification = verification;
         this.securityContextRepository = securityContextRepository;
     }
@@ -81,8 +133,47 @@ public class LeagueController {
     }
 
     @GetMapping("/state")
-    public LeagueState state() {
-        return new LeagueState(league.teams(), league.players(), league.games(), league.standings(), league.scoreSubmissions());
+    public LeagueState state(@RequestParam(name = "league", required = false) String leagueId, Principal user) {
+        String email = user == null ? "" : user.getName();
+        List<LeagueService.League> leagues = league.leagues(email);
+        LeagueService.League current = league.findLeague(leagueId == null ? "" : leagueId).orElseGet(() -> leagues.isEmpty() ? league.firstLeague() : leagues.getFirst());
+        String id = current.id();
+        boolean commissioner = user != null && league.isLeagueCommissioner(email, id);
+        return new LeagueState(
+            current,
+            commissioner,
+            leagues,
+            league.teams(),
+            league.players(),
+            league.games(id),
+            league.standings(id),
+            league.scoreSubmissions(id),
+            tournaments.forLeague(id, email, commissioner),
+            commissioner ? leagueRequests.pendingForLeague(id) : List.of(),
+            commissioner ? league.inviteCode(id) : null
+        );
+    }
+
+    @PostMapping("/leagues/{leagueId}/tournaments")
+    public void createTournament(@PathVariable String leagueId, @RequestBody TournamentService.TournamentInput input, Principal user) {
+        tournaments.create(leagueId, input, user.getName());
+    }
+
+    @PostMapping("/tournaments/{tournamentId}/decision")
+    public void decideTournament(@PathVariable String tournamentId, @RequestBody DecisionInput input, Principal user) {
+        TournamentService.Tournament tournament = tournaments.require(tournamentId, user.getName());
+        leagueCommissioner(user, tournament.leagueId());
+        tournaments.decide(tournament, input.approved());
+    }
+
+    @PostMapping("/tournaments/{tournamentId}/games")
+    public void createTournamentGame(@PathVariable String tournamentId, @RequestBody LeagueService.GameInput input, Principal user) {
+        league.saveGame(tournamentScheduler(user, tournamentId, input, null).leagueId(), tournamentId, null, input);
+    }
+
+    @PostMapping("/leagues")
+    public LeagueService.League createLeague(@RequestBody LeagueService.LeagueInput input, Principal user) {
+        return league.createLeague(input, user.getName());
     }
 
     @GetMapping("/join-requests/teams")
@@ -111,22 +202,88 @@ public class LeagueController {
         joinRequests.decide(user.getName(), requestId, Boolean.TRUE.equals(input.approve()), input.position(), input.number());
     }
 
+    @GetMapping("/leave-requests")
+    public List<LeaveRequestService.LeaveRequest> leaveRequestHistory(Principal user) {
+        return leaveRequests.history(user.getName());
+    }
+
+    @PostMapping("/leave-requests")
+    @ResponseStatus(CREATED)
+    public void requestToLeave(@RequestBody LeaveRequestInput input, Principal user) {
+        leaveRequests.submit(user.getName(), input.teamId());
+    }
+
+    @GetMapping("/teams/{teamId}/leave-requests")
+    public List<LeaveRequestService.LeaveRequest> teamLeaveRequests(@PathVariable String teamId, Principal user) {
+        return leaveRequests.pendingForTeam(user.getName(), teamId);
+    }
+
+    @PostMapping("/leave-requests/{requestId}/decision")
+    public void decideLeaveRequest(@PathVariable String requestId, @RequestBody DecisionInput input, Principal user) {
+        leaveRequests.decide(user.getName(), requestId, input.approved());
+    }
+
     @GetMapping("/session")
     public SessionInfo session(Principal user, @Parameter(hidden = true) CsrfToken csrf) {
         if (user == null) {
-            return new SessionInfo("", "", false, List.of(), csrf.getToken());
+            return new SessionInfo("", "", false, List.of(), List.of(), List.of(), csrf.getToken());
         }
         String email = user.getName();
-        return new SessionInfo(email, league.displayName(email), league.isCommissioner(email), league.memberships(email), csrf.getToken());
+        return new SessionInfo(email, league.displayName(email), league.isCommissioner(email), league.memberships(email), leagueRequests.forManager(email), notifications.recent(email), csrf.getToken());
     }
 
     @PostMapping("/teams")
-    public void createTeam(@RequestBody LeagueService.TeamInput input, Principal user) {
-        if (league.isCommissioner(user.getName())) {
-            league.createTeam(input);
-        } else {
-            league.createManagedTeam(input, user.getName());
-        }
+    public LeagueService.Team createTeam(@RequestBody LeagueService.TeamInput input, Principal user) {
+        return league.createManagedTeam(input, user.getName());
+    }
+
+    @PostMapping("/leagues/{leagueId}/requests")
+    @ResponseStatus(CREATED)
+    public void requestToJoinLeague(@PathVariable String leagueId, @RequestBody LeagueRequestInput input, Principal user) {
+        teamManager(user, league.requireTeam(input.teamId()).id());
+        leagueRequests.submit(leagueId, input.teamId(), input.inviteCode());
+    }
+
+    @GetMapping("/invites/{code}")
+    public LeagueService.League invite(@PathVariable String code) {
+        return league.leagueByInvite(code);
+    }
+
+    @PutMapping("/leagues/{leagueId}/privacy")
+    public void setLeaguePrivacy(@PathVariable String leagueId, @RequestBody PrivacyInput input, Principal user) {
+        league.requireLeague(leagueId);
+        leagueCommissioner(user, leagueId);
+        league.setInviteOnly(leagueId, Boolean.TRUE.equals(input.inviteOnly()));
+    }
+
+    @DeleteMapping("/league-requests/{requestId}")
+    public void withdrawLeagueRequest(@PathVariable String requestId, Principal user) {
+        teamManager(user, leagueRequests.require(requestId).teamId());
+        leagueRequests.withdraw(requestId);
+    }
+
+    @PostMapping("/league-requests/{requestId}/decision")
+    public void decideLeagueRequest(@PathVariable String requestId, @RequestBody DecisionInput input, Principal user) {
+        LeagueRequestService.LeagueRequest request = leagueRequests.require(requestId);
+        leagueCommissioner(user, request.leagueId());
+        leagueRequests.decide(request, input.approved());
+    }
+
+    @PostMapping("/notifications/{notificationId}/read")
+    public void readNotification(@PathVariable String notificationId, Principal user) {
+        notifications.markRead(user.getName(), notificationId);
+    }
+
+    @PostMapping("/notifications/read")
+    public void readAllNotifications(Principal user) {
+        notifications.markAllRead(user.getName());
+    }
+
+    @PostMapping("/leagues/{leagueId}/teams")
+    public void addLeagueTeam(@PathVariable String leagueId, @RequestBody LeagueService.TeamInput input, Principal user) {
+        league.requireLeague(leagueId);
+        leagueCommissioner(user, leagueId);
+        league.createTeam(leagueId, input);
     }
 
     @PutMapping("/teams/{teamId}")
@@ -149,7 +306,7 @@ public class LeagueController {
 
     @PutMapping("/teams/{teamId}/manager")
     public void assignTeamManager(@PathVariable String teamId, @RequestBody AccountEmailInput input, Principal user) {
-        commissioner(user);
+        leagueCommissioner(user, league.requireTeam(teamId).leagueId());
         league.assignTeamManager(teamId, input.email());
     }
 
@@ -159,10 +316,11 @@ public class LeagueController {
         league.removePlayer(teamId, playerId);
     }
 
-    @PostMapping("/games")
-    public void createGame(@RequestBody LeagueService.GameInput input, Principal user) {
-        commissioner(user);
-        league.saveGame(null, input);
+    @PostMapping("/leagues/{leagueId}/games")
+    public void createGame(@PathVariable String leagueId, @RequestBody LeagueService.GameInput input, Principal user) {
+        league.requireLeague(leagueId);
+        leagueCommissioner(user, leagueId);
+        league.saveGame(leagueId, null, null, input);
     }
 
     @PostMapping("/games/{gameId}/scores")
@@ -178,19 +336,46 @@ public class LeagueController {
 
     @PostMapping("/scores/{submissionId}/resolve")
     public void resolveDisputedScore(@PathVariable String submissionId, @RequestBody ScoreInput input, Principal user) {
-        commissioner(user);
+        leagueCommissioner(user, league.requireGame(league.gameIdForSubmission(submissionId)).leagueId());
         league.resolveDisputedScore(submissionId, user.getName(), input.homeScore(), input.awayScore());
     }
 
     @PutMapping("/games/{id}")
     public void editGame(@PathVariable String id, @RequestBody LeagueService.GameInput input, Principal user) {
-        commissioner(user);
-        league.saveGame(id, input);
+        LeagueService.Game game = league.requireGame(id);
+        if (game.tournamentId() == null) {
+            leagueCommissioner(user, game.leagueId());
+        } else {
+            tournamentScheduler(user, game.tournamentId(), input, game.status());
+        }
+        league.saveGame(game.leagueId(), game.tournamentId(), id, input);
     }
 
-    private void commissioner(Principal user) {
-        if (!league.isCommissioner(user.getName())) {
-            throw new ResponseStatusException(FORBIDDEN, "Only the commissioner can do that.");
+    private TournamentService.Tournament manageableTournament(Principal user, String tournamentId) {
+        TournamentService.Tournament tournament = tournaments.require(tournamentId, user.getName());
+        if (!tournament.manageable()) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the tournament or league commissioner can do that.");
+        }
+        return tournament;
+    }
+
+    private TournamentService.Tournament tournamentScheduler(Principal user, String tournamentId, LeagueService.GameInput input, String currentStatus) {
+        TournamentService.Tournament tournament = manageableTournament(user, tournamentId);
+        if (("FINAL".equals(input.status()) || "FINAL".equals(currentStatus)) && !league.isLeagueCommissioner(user.getName(), tournament.leagueId())) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the league commissioner can record or change results.");
+        }
+        return tournament;
+    }
+
+    private void leagueCommissioner(Principal user, String leagueId) {
+        if (!league.isLeagueCommissioner(user.getName(), leagueId)) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the league commissioner can do that.");
+        }
+    }
+
+    private void teamManager(Principal user, String teamId) {
+        if (!league.isManagerOfTeam(user.getName(), teamId)) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the team's manager can do that.");
         }
     }
 
@@ -206,7 +391,7 @@ public class LeagueController {
     }
 
     private void rosterPermission(String teamId, Principal user) {
-        if (!league.isCommissioner(user.getName()) && !league.isManagerOfTeam(user.getName(), teamId)) {
+        if (!league.isManagerOfTeam(user.getName(), teamId) && !league.isLeagueCommissioner(user.getName(), league.requireTeam(teamId).leagueId())) {
             throw new ResponseStatusException(FORBIDDEN, "You can only edit a team you manage.");
         }
     }

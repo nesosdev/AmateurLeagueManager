@@ -5,8 +5,8 @@
   import ScheduleButton from "$lib/components/ScheduleButton.svelte";
   import SelectField from "$lib/components/SelectField.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { app, commissioner, filters, managedTeamIds, openModal, teamName } from "$lib/league.svelte";
-  import { formHelp, panel, panelHeader, upcomingList, upcomingRow } from "$lib/styles";
+  import { app, canSchedule, commissioner, filters, leagueTeams, managedTeamIds, openModal, teamName } from "$lib/league.svelte";
+  import { formHelp, panel, panelHeader, toolbar, toolbarField, upcomingList, upcomingRow } from "$lib/styles";
   import { cn } from "$lib/utils";
 
   const statusFilters = [
@@ -19,8 +19,9 @@
 
   // Linked players and team managers see the shared schedule scoped to their team.
   // Commissioners retain the league-wide US-08 schedule.
-  const participantTeamIds = $derived(app.session.memberships.filter((m) => m.role === "PLAYER").map((m) => m.teamId));
-  const managerTeamIds = $derived(managedTeamIds());
+  const currentTeamIds = $derived(new Set(leagueTeams().map((t) => t.id)));
+  const participantTeamIds = $derived(app.session.memberships.filter((m) => m.role === "PLAYER" && currentTeamIds.has(m.teamId)).map((m) => m.teamId));
+  const managerTeamIds = $derived(managedTeamIds().filter((id) => currentTeamIds.has(id)));
   const scheduleTeamIds = $derived(managerTeamIds.length ? managerTeamIds : participantTeamIds);
   const teamScheduleView = $derived(!commissioner() && scheduleTeamIds.length > 0);
   const scheduleGames = $derived(app.league.games.filter((g) => !teamScheduleView || scheduleTeamIds.includes(g.homeId) || scheduleTeamIds.includes(g.awayId)));
@@ -49,15 +50,15 @@
   description={teamScheduleView ? "Every matchup for your team, from kickoff to the final whistle." : "Every matchup, from the opening kickoff to the final whistle."}
 >
   {#snippet action()}
-    {#if commissioner()}<ScheduleButton />{/if}
+    {#if canSchedule()}<ScheduleButton />{/if}
   {/snippet}
 </PageHeading>
 
-<div class="mb-[22px] flex flex-wrap items-center gap-2.5 max-sm:gap-[7px]">
+<div class={toolbar}>
   {#each statusFilters as [value, label] (value)}
     <Button variant="filter" aria-pressed={filters.schedule === value} onclick={() => (filters.schedule = value)}>{label}</Button>
   {/each}
-  <SelectField bind:value={filters.week} options={weekOptions} label="Filter by week" class="w-auto min-w-[150px] max-sm:max-w-full max-sm:min-w-0 max-sm:text-[11px]" />
+  <SelectField bind:value={filters.week} options={weekOptions} label="Filter by week" class={toolbarField} />
 </div>
 <div class="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-[17px] max-lg:grid-cols-2 max-sm:grid-cols-1">
   {#each games as g (g.id)}

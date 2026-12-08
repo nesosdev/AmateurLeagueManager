@@ -1,6 +1,6 @@
 # Amateur League Manager context
 
-Last updated: November 20, 2026.
+Last updated: December 6, 2026.
 
 ## Standing collaboration rule
 
@@ -9,7 +9,7 @@ Last updated: November 20, 2026.
 ## Product decisions
 
 - A browser-based manager for a friendly neighborhood American football league.
-- Start with one league and one active season, regular-season games, and one postseason tournament per season.
+- Multiple leagues. Each league has a name, a sport, a season label, and a commissioner. Teams, games, and standings belong to a league; a team is in at most one league. The original Oakwood Football league is the first league.
 - Manual scheduling and manual tournament advancement.
 - Keep the first version simple; the original 34 user stories are a flexible backlog rather than mandatory initial scope.
 - Use Java for the backend. The frontend is Svelte 5 + TypeScript with Tailwind and shadcn-svelte, built into the jar by Maven.
@@ -22,8 +22,9 @@ Developers: Rudra, Ryan, Lucas, Nebojsa, and Kiara. Each has a seeded account (`
 
 Accounts live in the `users` table. People sign up with name, email, and password and confirm with a six-digit code (printed to the server log until email delivery exists). Roles are derived, not chosen: commissioner is a flag on the account (developer accounts and `ALM_COMMISSIONER_EMAILS`), manager means a `MANAGER` row in `team_memberships`, and player means a roster entry linked through `players.user_id`. There is no view switcher.
 
-- Commissioner: create teams, manage rosters, schedule games, enter/correct scores, and manage the tournament.
-- Manager: edit the team's name, abbreviation, and color, manage its roster, link roster entries to accounts, and submit/confirm that team's scores. Any signed-in account can create a team (league and season are fixed single choices for now) and becomes its manager; a commissioner creating a team types a manager name instead.
+- League commissioner: whoever created the league (`leagues.commissioner_id`). Adds teams to the league, manages their rosters, schedules games, enters/corrects scores, and manages the tournament. Accounts with the global commissioner flag can do this in every league.
+- Any signed-in account can create a league and becomes its commissioner.
+- Manager: edit the team's name, abbreviation, and color, manage its roster, link roster entries to accounts, and submit/confirm that team's scores. Any signed-in account can create a team and becomes its manager; the team starts without a league. A league commissioner can add a team straight into their league by typing a manager name instead.
 - Player/public visitor: read-only access.
 - Role restrictions are enforced by the Java backend as well as by visible controls.
 
@@ -33,11 +34,17 @@ Accounts live in the `users` table. People sign up with name, email, and passwor
 - Maven downloads Node.js and builds the frontend, so only Java has to be installed. TypeScript types for the API are generated from the Java code on every build.
 - Code checks are strict and enforced by `mvnw verify`: Prettier formats both Java (prettier-plugin-java) and the frontend (`mvnw -Pformat`); Checkstyle (braces required) and Error Prone with warnings as errors for Java; strict TypeScript, svelte-check, and ESLint (`strictTypeChecked`, braces required) for the frontend.
 - Frontend unit and browser tests are out of scope.
-- Public dashboard, schedules/results, teams/rosters, standings, and postseason cup pages.
+- Public dashboard, schedules/results, teams/rosters, standings, and tournament pages.
 - Fictional Oakwood Football sample season with six teams and basic player rosters.
 - Standings derive from final regular-season results; ties count as half a win. Tournament results do not affect regular-season standings.
-- A four-team cup with two semifinals and one championship. The commissioner schedules the championship between the semifinal winners.
-- League branding and season labels are currently fixed. Developer accounts and their team assignments are seeded demo data; accounts become managers by creating a team or being assigned by the commissioner, and managers or the commissioner link roster entries in the app.
+- Tournaments are stored per league (`tournaments`, `tournament_teams`). Any signed-in account can create one for the league it is viewing, with a name, a season label (defaulting to the league's), and exactly four of the league's teams; the creator is its tournament commissioner. One format is supported: two semifinals, then a championship between the semifinal winners (the old cup rules, now checked per tournament). A tournament created by someone other than the league commissioner starts `PENDING` and is visible only to its creator and the league commissioner; one created by the league commissioner is approved right away. Matches can only be scheduled in an approved tournament, by its tournament commissioner or the league commissioner (`POST /api/tournaments/{id}/games`), and appear on the league and team schedules. The tournament commissioner can reschedule, postpone, or cancel them, but only the league commissioner records or changes results. The original Oakwood Cup is the first stored tournament.
+- League commissioners review pending tournaments on the Requests page (shown in the sidebar only to them) and approve or deny each one (`POST /api/tournaments/{id}/decision` with `{ "approve": true }`). A denied tournament stays visible, marked denied, to its creator.
+- A manager enters a leagueless team into a league from the Leagues page (`POST /api/leagues/{id}/requests`). A team has at most one pending league request, and its manager can withdraw it (`DELETE /api/league-requests/{id}`). The session (`GET /api/session`) carries `leagueRequests` for the teams the account manages, so the Leagues page and the team page show each request's status. The league commissioner sees pending team requests (`teamRequests` in league state; the page shows each team's manager and roster size from the team and player lists) on the Requests page and approves or denies them (`POST /api/league-requests/{id}/decision`); approval moves the team into the league.
+- League privacy: the league commissioner switches a league between public and private on its Leagues page card (`PUT /api/leagues/{id}/privacy`). Private leagues are left out of `leagues` in league state (the Leagues page search) except for their commissioner, global commissioners, and accounts that manage or play on one of their teams. Every league has an invite code (`leagues.invite_code`); its commissioner gets it as `inviteCode` in league state and shares `#invite/<code>`. The invite page (`GET /api/invites/{code}`, signed in) shows the league and lets a manager send a league request with the code, which private leagues require. Privacy controls finding and joining; a private league's pages still load for anyone who opens it by id, and league state still lists every team with its `leagueId`, so a private league's id is not secret. If every league is private to a visitor, league state falls back to the first league so the app still has one to show.
+- In-app notifications (`notifications` table, `NotificationService`) are stored per account and returned in the session (latest 20). The header bell lists them, opens a notification's link (switching to its league when it has one), and marks one or all read (`POST /api/notifications/{id}/read`, `POST /api/notifications/read`). Storing is separate from sending: any Spring bean implementing `NotificationService.Channel` also receives each notification, so email, text, or push delivery can be added without touching callers. Team managers are notified of league request decisions, tournament commissioners of tournament decisions, and participants of team join request decisions.
+- Team names stay unique across all leagues (the original `teams.name` constraint).
+- Leagueless teams are managed by their own manager in the UI; the server also lets global commissioners act on them.
+- The frontend remembers the league being viewed in `localStorage` and loads it with `GET /api/state?league=<id>`; the sidebar card and the Leagues page switch leagues, and opening a team's page switches to that team's league. All teams and players are returned; games, standings, and score submissions are scoped to the league. Developer accounts and their team assignments are seeded demo data; accounts become managers by creating a team or being assigned by the commissioner, and managers or the commissioner link roster entries in the app.
 - Seven integration tests passed during the initial implementation, and browser checks covered desktop/mobile layouts, login, role restrictions, saving games, and duplicate jersey validation. Run checks as appropriate when behavior changes; this is historical validation, not a guarantee of future edits.
 
 ## Local setup
@@ -52,6 +59,6 @@ Accounts live in the `users` table. People sign up with name, email, and passwor
 
 ## Deferred work
 
-Configurable league/season settings, join requests, reminders, historical seasons, uploads, detailed player statistics, and automatic scheduling are not part of the completed starter.
+Configurable league/season settings, reminders, historical seasons, uploads, detailed player statistics, and automatic scheduling are not part of the completed starter.
 
 No project license has been selected. MIT was recommended as an option, but the team has not confirmed it. Do not add a license based on the recommendation alone.

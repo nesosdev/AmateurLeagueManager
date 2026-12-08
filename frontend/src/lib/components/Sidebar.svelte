@@ -1,11 +1,15 @@
 <script lang="ts">
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import ChartColumn from "@lucide/svelte/icons/chart-column";
+  import Flag from "@lucide/svelte/icons/flag";
+  import Inbox from "@lucide/svelte/icons/inbox";
   import LayoutGrid from "@lucide/svelte/icons/layout-grid";
   import Shirt from "@lucide/svelte/icons/shirt";
   import Trophy from "@lucide/svelte/icons/trophy";
   import Users from "@lucide/svelte/icons/users";
   import type { Component } from "svelte";
+  import CountBadge from "$lib/components/CountBadge.svelte";
+  import { app, pendingRequests } from "$lib/league.svelte";
   import { route } from "$lib/router.svelte";
   import { cn } from "$lib/utils";
 
@@ -16,7 +20,9 @@
     schedule: CalendarDays,
     teams: Users,
     standings: ChartColumn,
-    playoffs: Trophy,
+    tournaments: Trophy,
+    leagues: Flag,
+    requests: Inbox,
     myteam: Shirt,
     join: Users,
   };
@@ -30,9 +36,11 @@
       >AMATEUR<span class="mt-0.5 block font-sans text-[8px] tracking-[2.1px] text-soft max-lg:text-[7px] max-md:text-[6px] max-sm:text-[7px]">LEAGUE MANAGER</span></span
     ></a
   >
-  <div class="mt-[35px] mb-[31px] grid gap-2 rounded-[9px] border border-line bg-surface px-3.5 py-[18px] max-sm:hidden">
-    <span class="mini-label">YOUR LEAGUE</span><strong class="text-[14px]">Oakwood Football</strong><span class="flex items-center justify-between text-[11px] text-muted">Neighborhood league <span class="green-dot"></span></span>
-  </div>
+  <a href="#leagues" class="mt-[35px] mb-[31px] grid gap-2 rounded-[9px] border border-line bg-surface px-3.5 py-[18px] transition-[border-color] duration-150 hover:border-green-edge max-sm:hidden">
+    <span class="flex items-center justify-between mini-label">YOUR LEAGUE <span class="text-green">SWITCH ↗</span></span><strong class="text-[14px] break-words">{app.league.current.name}</strong><span
+      class="flex items-center justify-between text-[11px] text-muted">{app.league.current.sport} <span class="green-dot"></span></span
+    >
+  </a>
   <span class="mx-3.5 mb-3 mini-label max-sm:hidden">WORKSPACE</span>
   <nav aria-label="Main navigation" class="max-sm:mt-[17px] max-sm:flex max-sm:gap-2 max-sm:overflow-x-auto">
     {#each links as [key, label] (key)}
@@ -44,7 +52,8 @@
           active && "bg-green-tint text-green after:ml-auto after:size-[5px] after:rounded-full after:bg-green after:content-[''] max-sm:border-green max-sm:bg-transparent max-sm:after:hidden",
         )}
         href="#{key}"
-        aria-current={route.page === key ? "page" : undefined}><Icon class="size-[18px] max-sm:size-[15px]" strokeWidth={1.6} />{label}</a
+        aria-current={route.page === key ? "page" : undefined}
+        ><Icon class="size-[18px] max-sm:size-[15px]" strokeWidth={1.6} />{label}{#if key === "requests"}<CountBadge count={pendingRequests()} label="pending" />{/if}</a
       >
     {/each}
   </nav>
@@ -53,7 +62,7 @@
     <div class="mb-[11px] h-[3px] rounded-[2px] bg-green-tint">
       <span class="block h-full w-[65%] bg-green"></span>
     </div>
-    <span class="text-[10px] text-muted">Fall 2026 · Regular season</span>
+    <span class="text-[10px] text-muted">{app.league.current.season} · Regular season</span>
   </div>
   <div class="mt-auto text-[10px] leading-[2] text-soft max-sm:hidden">
     <span class="mr-[5px] green-dot"></span> Built for your home field.<small class="block text-[9px] text-dim">Amateur League Manager · v0.1</small>

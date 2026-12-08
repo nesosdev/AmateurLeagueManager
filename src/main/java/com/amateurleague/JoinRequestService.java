@@ -16,14 +16,16 @@ public class JoinRequestService {
 
     public record JoinRequest(String id, String teamId, String teamName, String participantName, String status, LocalDateTime requestedAt) {}
 
-    private record RequestDetails(String teamId, String email, String displayName) {}
+    private record RequestDetails(String teamId, String userId, String email, String displayName) {}
 
     private final JdbcTemplate db;
     private final LeagueService league;
+    private final NotificationService notifications;
 
-    public JoinRequestService(JdbcTemplate db, LeagueService league) {
+    public JoinRequestService(JdbcTemplate db, LeagueService league, NotificationService notifications) {
         this.db = db;
         this.league = league;
+        this.notifications = notifications;
     }
 
     public List<LeagueService.Team> availableTeams(String email) {
@@ -36,7 +38,7 @@ public class JoinRequestService {
             AND NOT EXISTS (SELECT 1 FROM team_join_requests r JOIN users u ON u.id = r.user_id WHERE r.team_id = t.id AND u.email = ? AND r.status = 'PENDING')
             ORDER BY t.name
             """,
-            (r, n) -> new LeagueService.Team(r.getString("id"), r.getString("name"), r.getString("abbreviation"), r.getString("color"), r.getString("manager")),
+            LeagueService::mapTeam,
             email,
             email,
             email
@@ -96,12 +98,12 @@ public class JoinRequestService {
         // Checks the request exists
         List<RequestDetails> rows = db.query(
             """
-            SELECT r.team_id, u.email, u.display_name
+            SELECT r.team_id, r.user_id, u.email, u.display_name
             FROM team_join_requests r
             JOIN users u ON u.id = r.user_id
             WHERE r.id = ?
             """,
-            (r, n) -> new RequestDetails(r.getString("team_id"), r.getString("email"), r.getString("display_name")),
+            (r, n) -> new RequestDetails(r.getString("team_id"), r.getString("user_id"), r.getString("email"), r.getString("display_name")),
             requestId
         );
         if (rows.isEmpty()) {
@@ -136,5 +138,7 @@ public class JoinRequestService {
                 .id();
             league.linkPlayerAccount(request.teamId(), playerId, request.email());
         }
+        String teamName = league.requireTeam(request.teamId()).name();
+        notifications.notifyUser(request.userId(), null, approve ? teamName + " accepted your request to join." : teamName + " declined your request to join.", approve ? "#team/" + request.teamId() : "#join");
     }
 }

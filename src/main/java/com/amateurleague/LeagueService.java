@@ -18,7 +18,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class LeagueService {
 
-    public record Team(String id, String name, String abbreviation, String color, String manager) {}
+    public record League(String id, String name, String sport, String season, String commissioner, int teamCount, boolean inviteOnly) {}
+
+    public record LeagueInput(String name, String sport, String season) {}
+
+    public record Team(String id, String name, String abbreviation, String color, String manager, @Schema(types = { "string", "null" }) String leagueId) {}
 
     public record Membership(String teamId, String teamName, String role) {}
 
@@ -28,6 +32,8 @@ public class LeagueService {
 
     public record Game(
         String id,
+        String leagueId,
+        @Schema(types = { "string", "null" }) String tournamentId,
         String homeId,
         String awayId,
         String kickoff,
@@ -114,8 +120,88 @@ public class LeagueService {
         return pictures.stream().findFirst().orElse(null);
     }
 
+    public static Team mapTeam(ResultSet r, int rowNum) throws SQLException {
+        return new Team(r.getString("id"), r.getString("name"), r.getString("abbreviation"), r.getString("color"), r.getString("manager"), r.getString("league_id"));
+    }
+
     public List<Team> teams() {
-        return db.query("SELECT * FROM teams ORDER BY name", (r, n) -> new Team(r.getString("id"), r.getString("name"), r.getString("abbreviation"), r.getString("color"), r.getString("manager")));
+        return db.query("SELECT * FROM teams ORDER BY name", LeagueService::mapTeam);
+    }
+
+    public List<Team> teams(String leagueId) {
+        return db.query("SELECT * FROM teams WHERE league_id = ? ORDER BY name", LeagueService::mapTeam, leagueId);
+    }
+
+    private List<League> queryLeagues(String where, Object... args) {
+        return db.query(
+            """
+            SELECT l.*, COALESCE(u.display_name, '') AS commissioner_name, (SELECT COUNT(*) FROM teams t WHERE t.league_id = l.id) AS team_count
+            FROM leagues l
+            LEFT JOIN users u ON u.id = l.commissioner_id
+            WHERE %s
+            ORDER BY l.created_at, l.name
+            """.formatted(where),
+            (r, n) -> new League(r.getString("id"), r.getString("name"), r.getString("sport"), r.getString("season"), r.getString("commissioner_name"), r.getInt("team_count"), r.getBoolean("invite_only")),
+            args
+        );
+    }
+
+    public List<League> leagues(String email) {
+        return queryLeagues(
+            """
+            NOT l.invite_only
+            OR EXISTS (SELECT 1 FROM users v WHERE v.email = ? AND (v.commissioner OR v.id = l.commissioner_id))
+            OR l.id IN (SELECT t.league_id FROM teams t JOIN team_memberships m ON m.team_id = t.id JOIN users v ON v.id = m.user_id WHERE v.email = ?)
+            OR l.id IN (SELECT t.league_id FROM teams t JOIN players p ON p.team_id = t.id JOIN users v ON v.id = p.user_id WHERE v.email = ?)
+            """,
+            email,
+            email,
+            email
+        );
+    }
+
+    public Optional<League> findLeague(String id) {
+        return queryLeagues("l.id = ?", id).stream().findFirst();
+    }
+
+    public League firstLeague() {
+        return queryLeagues("TRUE").getFirst();
+    }
+
+    public League requireLeague(String id) {
+        return findLeague(id).orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "League not found."));
+    }
+
+    public League leagueByInvite(String code) {
+        return queryLeagues("l.invite_code = ?", code)
+            .stream()
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This invite link isn't valid. Check it with the league commissioner."));
+    }
+
+    public String inviteCode(String leagueId) {
+        return db.queryForObject("SELECT invite_code FROM leagues WHERE id = ?", String.class, leagueId);
+    }
+
+    public void setInviteOnly(String leagueId, boolean inviteOnly) {
+        db.update("UPDATE leagues SET invite_only = ? WHERE id = ?", inviteOnly, leagueId);
+    }
+
+    @Transactional
+    public League createLeague(LeagueInput input, String email) {
+        String name = text(input.name(), "League name", 60);
+        String sport = text(input.sport(), "Sport", 40);
+        String season = text(input.season(), "Season", 30);
+        if (db.queryForObject("SELECT COUNT(*) FROM leagues WHERE LOWER(name) = LOWER(?)", Integer.class, name) > 0) {
+            fail("A league with that name already exists.");
+        }
+        String id = UUID.randomUUID().toString();
+        db.update("INSERT INTO leagues (id, name, sport, season, commissioner_id, created_at) SELECT ?, ?, ?, ?, id, ? FROM users WHERE email = ?", id, name, sport, season, LocalDateTime.now(ZoneId.of("UTC")), email);
+        return requireLeague(id);
+    }
+
+    public boolean isLeagueCommissioner(String email, String leagueId) {
+        return isCommissioner(email) || db.queryForObject("SELECT COUNT(*) FROM leagues l JOIN users u ON u.id = l.commissioner_id WHERE l.id = ? AND u.email = ?", Integer.class, leagueId, email) > 0;
     }
 
     public List<Membership> memberships(String email) {
@@ -170,25 +256,33 @@ public class LeagueService {
         return db.query("SELECT * FROM players ORDER BY jersey_number, name", (r, n) -> new Player(r.getString("id"), r.getString("team_id"), r.getString("name"), r.getString("position"), r.getInt("jersey_number")));
     }
 
-    public List<Game> games() {
-        return db.query("SELECT * FROM games ORDER BY kickoff, id", (r, n) ->
-            new Game(
-                r.getString("id"),
-                r.getString("home_id"),
-                r.getString("away_id"),
-                r.getString("kickoff"),
-                r.getString("location"),
-                r.getInt("week"),
-                r.getString("phase"),
-                r.getString("status"),
-                r.getObject("home_score", Integer.class),
-                r.getObject("away_score", Integer.class)
-            )
+    public List<Game> games(String leagueId) {
+        return queryGames("league_id = ?", leagueId);
+    }
+
+    private List<Game> queryGames(String condition, String value) {
+        return db.query("SELECT * FROM games WHERE " + condition + " ORDER BY kickoff, id", LeagueService::mapGame, value);
+    }
+
+    private static Game mapGame(ResultSet r, int rowNum) throws SQLException {
+        return new Game(
+            r.getString("id"),
+            r.getString("league_id"),
+            r.getString("tournament_id"),
+            r.getString("home_id"),
+            r.getString("away_id"),
+            r.getString("kickoff"),
+            r.getString("location"),
+            r.getInt("week"),
+            r.getString("phase"),
+            r.getString("status"),
+            r.getObject("home_score", Integer.class),
+            r.getObject("away_score", Integer.class)
         );
     }
 
-    public List<ScoreSubmission> scoreSubmissions() {
-        return db.query("SELECT * FROM score_submissions ORDER BY submitted_at DESC", LeagueService::mapSubmission);
+    public List<ScoreSubmission> scoreSubmissions(String leagueId) {
+        return db.query("SELECT s.* FROM score_submissions s JOIN games g ON g.id = s.game_id WHERE g.league_id = ? ORDER BY s.submitted_at DESC", LeagueService::mapSubmission, leagueId);
     }
 
     private ScoreSubmission requireSubmission(String id) {
@@ -219,10 +313,10 @@ public class LeagueService {
         );
     }
 
-    public List<Standing> standings() {
-        List<Game> games = games();
+    public List<Standing> standings(String leagueId) {
+        List<Game> games = games(leagueId);
         List<Standing> result = new ArrayList<>();
-        for (Team team : teams()) {
+        for (Team team : teams(leagueId)) {
             int wins = 0;
             int losses = 0;
             int ties = 0;
@@ -260,17 +354,16 @@ public class LeagueService {
     }
 
     public Team requireTeam(String id) {
-        return teams()
+        return db
+            .query("SELECT * FROM teams WHERE id = ?", LeagueService::mapTeam, id)
             .stream()
-            .filter(t -> t.id().equals(id))
             .findFirst()
             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Team not found."));
     }
 
     public Game requireGame(String id) {
-        return games()
+        return queryGames("id = ?", id)
             .stream()
-            .filter(g -> g.id().equals(id))
             .findFirst()
             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Game not found."));
     }
@@ -396,7 +489,7 @@ public class LeagueService {
     }
 
     @Transactional
-    public String createTeam(TeamInput input) {
+    public String createTeam(String leagueId, TeamInput input) {
         String name = text(input.name(), "Team name", 60);
         String abbreviation = text(input.abbreviation(), "Abbreviation", 3).toUpperCase(Locale.ROOT);
         if (!abbreviation.matches("[A-Z]{2,3}")) {
@@ -413,13 +506,15 @@ public class LeagueService {
             fail("A team with that name already exists.");
         }
         String id = UUID.randomUUID().toString();
-        db.update("INSERT INTO teams VALUES (?, ?, ?, ?, ?)", id, name, abbreviation, input.color(), text(input.manager(), "Manager", 60));
+        db.update("INSERT INTO teams (id, name, abbreviation, color, manager, league_id) VALUES (?, ?, ?, ?, ?, ?)", id, name, abbreviation, input.color(), text(input.manager(), "Manager", 60), leagueId);
         return id;
     }
 
     @Transactional
-    public void createManagedTeam(TeamInput input, String email) {
-        assignTeamManager(createTeam(new TeamInput(input.name(), input.abbreviation(), input.color(), displayName(email))), email);
+    public Team createManagedTeam(TeamInput input, String email) {
+        String id = createTeam(null, new TeamInput(input.name(), input.abbreviation(), input.color(), displayName(email)));
+        assignTeamManager(id, email);
+        return requireTeam(id);
     }
 
     @Transactional
@@ -509,9 +604,10 @@ public class LeagueService {
     }
 
     @Transactional
-    public void saveGame(String id, GameInput input) {
-        requireTeam(input.homeId());
-        requireTeam(input.awayId());
+    public void saveGame(String leagueId, String tournamentId, String id, GameInput input) {
+        if (!leagueId.equals(requireTeam(input.homeId()).leagueId()) || !leagueId.equals(requireTeam(input.awayId()).leagueId())) {
+            fail("Both teams must be in this league.");
+        }
         if (input.homeId().equals(input.awayId())) {
             fail("Choose two different teams.");
         }
@@ -527,6 +623,12 @@ public class LeagueService {
         }
         if (!Set.of("REGULAR", "SEMIFINAL", "CHAMPIONSHIP").contains(Objects.toString(input.phase(), ""))) {
             fail("Choose a valid competition stage.");
+        }
+        if (input.phase().equals("REGULAR") != (tournamentId == null)) {
+            fail(tournamentId == null ? "Schedule semifinals and championships from the tournament." : "Tournament matches are semifinals or a championship.");
+        }
+        if (tournamentId != null) {
+            requireTournamentTeams(tournamentId, input.homeId(), input.awayId());
         }
         if (!Set.of("SCHEDULED", "FINAL", "POSTPONED", "CANCELLED").contains(Objects.toString(input.status(), ""))) {
             fail("Choose a valid game status.");
@@ -544,15 +646,29 @@ public class LeagueService {
             }
         }
         List<Game> proposed = new ArrayList<>(
-            games()
+            games(leagueId)
                 .stream()
-                .filter(g -> !g.id().equals(id))
+                .filter(g -> !g.id().equals(id) && Objects.equals(g.tournamentId(), tournamentId))
                 .toList()
         );
-        proposed.add(new Game(id == null ? "new" : id, input.homeId(), input.awayId(), kickoff, location, input.week(), input.phase(), input.status(), home, away));
+        proposed.add(new Game(id == null ? "new" : id, leagueId, tournamentId, input.homeId(), input.awayId(), kickoff, location, input.week(), input.phase(), input.status(), home, away));
         validateTournament(proposed);
         if (id == null) {
-            db.update("INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID().toString(), input.homeId(), input.awayId(), kickoff, location, input.week(), input.phase(), input.status(), home, away);
+            db.update(
+                "INSERT INTO games (id, league_id, tournament_id, home_id, away_id, kickoff, location, week, phase, status, home_score, away_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID().toString(),
+                leagueId,
+                tournamentId,
+                input.homeId(),
+                input.awayId(),
+                kickoff,
+                location,
+                input.week(),
+                input.phase(),
+                input.status(),
+                home,
+                away
+            );
             return;
         }
         int updated = db.update(
@@ -573,6 +689,15 @@ public class LeagueService {
         }
     }
 
+    private void requireTournamentTeams(String tournamentId, String homeId, String awayId) {
+        if (db.queryForObject("SELECT COUNT(*) FROM tournaments WHERE id = ? AND status = 'APPROVED'", Integer.class, tournamentId) == 0) {
+            fail("Matches can be scheduled once the league commissioner approves the tournament.");
+        }
+        if (db.queryForObject("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id = ? AND team_id IN (?, ?)", Integer.class, tournamentId, homeId, awayId) < 2) {
+            fail("Both teams must be in this tournament.");
+        }
+    }
+
     private void validateTournament(List<Game> proposed) {
         List<Game> semifinals = proposed
             .stream()
@@ -583,7 +708,7 @@ public class LeagueService {
             .filter(g -> g.phase().equals("CHAMPIONSHIP") && !g.status().equals("CANCELLED"))
             .toList();
         if (semifinals.size() > 2 || championships.size() > 1) {
-            fail("The cup has two semifinals and one championship. Edit an existing game instead.");
+            fail("A tournament has two semifinals and one championship. Edit an existing game instead.");
         }
         Set<String> entrants = new HashSet<>();
         for (Game g : semifinals) {
@@ -609,14 +734,14 @@ public class LeagueService {
         }
     }
 
-    private String text(String value, String label, int max) {
+    static String text(String value, String label, int max) {
         if (value == null || value.isBlank() || value.strip().length() > max) {
             fail(label + " is required (maximum " + max + " characters).");
         }
         return value.strip();
     }
 
-    private void fail(String message) {
+    static void fail(String message) {
         throw new ResponseStatusException(BAD_REQUEST, message);
     }
 }

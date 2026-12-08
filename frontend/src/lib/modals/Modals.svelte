@@ -4,6 +4,7 @@
   import AssignTeamManagerForm from "./AssignTeamManagerForm.svelte";
   import DisputeScoreForm from "./DisputeScoreForm.svelte";
   import GameForm from "./GameForm.svelte";
+  import LeagueForm from "./LeagueForm.svelte";
   import LoginForm from "./LoginForm.svelte";
   import LinkPlayerAccountForm from "./LinkPlayerAccountForm.svelte";
   import PlayerForm from "./PlayerForm.svelte";
@@ -11,10 +12,15 @@
   import ResolveScoreForm from "./ResolveScoreForm.svelte";
   import SubmitScoreForm from "./SubmitScoreForm.svelte";
   import TeamForm from "./TeamForm.svelte";
+  import TournamentForm from "./TournamentForm.svelte";
 </script>
 
 {#if modal.kind === "login"}
   <LoginForm />
+{:else if modal.kind === "new-league"}
+  <LeagueForm />
+{:else if modal.kind === "new-tournament"}
+  <TournamentForm />
 {:else if modal.kind === "new-game" || modal.kind === "edit-game" || modal.kind === "tournament-game"}
   <GameForm />
 {:else if modal.kind === "new-team" || modal.kind === "edit-team"}

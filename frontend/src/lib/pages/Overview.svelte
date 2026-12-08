@@ -5,8 +5,8 @@
   import ScheduleButton from "$lib/components/ScheduleButton.svelte";
   import StandingsTable from "$lib/components/StandingsTable.svelte";
   import TeamBadge from "$lib/components/TeamBadge.svelte";
-  import { date, phaseName, time } from "$lib/format";
-  import { app, record, team } from "$lib/league.svelte";
+  import { date, time } from "$lib/format";
+  import { app, leagueTeams, record, stage, team } from "$lib/league.svelte";
   import { panel, panelHeader, tableFooter, upcomingList, upcomingRow } from "$lib/styles";
   import { cn } from "$lib/utils";
 
@@ -20,19 +20,19 @@
   const seasonStat = "[&_span]:text-[9px] [&_span]:text-muted [&_strong]:block [&_strong]:font-display [&_strong]:text-[27px] [&_strong]:font-semibold";
 </script>
 
-<PageHeading eyebrow="FALL 2026 / LEAGUE HUB" title="Your league. All here." description="The matchups, the moments, and the race to the top.">
+<PageHeading eyebrow="{app.league.current.season.toUpperCase()} / LEAGUE HUB" title="Your league. All here." description="The matchups, the moments, and the race to the top.">
   {#snippet action()}<ScheduleButton />{/snippet}
 </PageHeading>
 
 <div class="mb-3 flex items-center justify-between">
   <h2 class="font-sans text-xs font-semibold">Last time on the field</h2>
-  <span class="flex items-center gap-[7px] text-[10px] text-muted max-sm:text-[8px]"><span class="green-dot"></span> Sample season · {app.league.teams.length} neighborhood teams</span>
+  <span class="flex items-center gap-[7px] text-[10px] text-muted max-sm:text-[8px]"><span class="green-dot"></span> {app.league.current.name} · {leagueTeams().length} teams</span>
 </div>
 <div class="mb-[27px] grid grid-cols-3 gap-3 max-md:gap-2 max-sm:grid-cols-[repeat(3,minmax(0,1fr))] max-sm:gap-[7px]">
   {#each recent as g (g.id)}
     <article class="rounded-lg border border-line bg-panel px-[17px] py-3.5 max-lg:p-3 max-sm:px-2 max-sm:py-2.5">
       <div class="mb-3 flex justify-between text-[9px] tracking-[0.7px] text-muted max-sm:text-[7px] max-sm:tracking-normal">
-        <span>WEEK {g.week} · {phaseName(g.phase).toUpperCase()}</span><span>FINAL</span>
+        <span>WEEK {g.week} · {stage(g).toUpperCase()}</span><span>FINAL</span>
       </div>
       <div class="flex items-center justify-between gap-1.5 max-sm:flex-wrap max-sm:gap-[7px]">
         <span class="flex items-center gap-2 text-[11px] font-bold max-lg:gap-[5px] max-sm:text-[9px]"><TeamBadge id={g.awayId} size="small" class="max-md:hidden" />{team(g.awayId)?.abbreviation}</span>
@@ -52,7 +52,7 @@
     >
       <div class="relative flex items-center justify-between">
         <span class="flex items-center gap-[7px] text-[9px] font-bold tracking-[1.3px] text-green max-sm:text-[8px]"><span class="green-dot"></span> NEXT ON THE FIELD</span>
-        <span class="text-[9px] tracking-[1px] text-muted max-sm:text-[8px]">WEEK {next.week} · {phaseName(next.phase).toUpperCase()}</span>
+        <span class="text-[9px] tracking-[1px] text-muted max-sm:text-[8px]">WEEK {next.week} · {stage(next).toUpperCase()}</span>
       </div>
       <div class="relative mt-[25px] mb-6 grid grid-cols-[1fr_100px_1fr] items-center text-center max-lg:grid-cols-[1fr_76px_1fr] max-sm:my-6 max-sm:grid-cols-[1fr_75px_1fr] xl:my-[31px]">
         <div class={heroTeam}>
@@ -85,18 +85,20 @@
       One neighborhood.<br />Plenty to play for.
     </h3>
     <p class="text-[11px] leading-[1.7] text-muted">
-      The regular season sets the stage.<br />The Oakwood Cup settles the score.
+      The regular season sets the stage.<br />Tournaments settle the score.
     </p>
     <div class="mt-[19px] grid grid-cols-3 border-t border-line pt-[15px]">
       <div class={seasonStat}>
-        <strong>{app.league.teams.length}</strong><span>TEAMS</span>
+        <strong>{leagueTeams().length}</strong><span>TEAMS</span>
       </div>
       <div class={seasonStat}>
         <strong>{finals.filter((g) => g.phase === "REGULAR").length}</strong><span>GAMES PLAYED</span>
       </div>
-      <div class={seasonStat}><strong>01</strong><span>TROPHY</span></div>
+      <div class={seasonStat}>
+        <strong>{String(app.league.tournaments.filter((t) => t.status === "APPROVED").length).padStart(2, "0")}</strong><span>TOURNAMENTS</span>
+      </div>
     </div>
-    <a class="mt-3 py-2 text-[11px] text-green hover:underline" href="#playoffs">The road to the cup ↗</a>
+    <a class="mt-3 py-2 text-[11px] text-green hover:underline" href="#tournaments">See tournaments ↗</a>
   </section>
 </div>
 

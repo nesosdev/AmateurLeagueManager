@@ -1,8 +1,13 @@
 import type { components } from "./api-schema";
 
 type Schemas = components["schemas"];
+export type League = Schemas["League"];
+export type LeagueInput = Schemas["LeagueInput"];
 export type Team = Schemas["Team"];
+export type Tournament = Schemas["Tournament"];
+export type TournamentInput = Schemas["TournamentInput"];
 export type JoinRequest = Schemas["JoinRequest"];
+export type Notification = Schemas["Notification"];
 export type Player = Schemas["Player"];
 export type Game = Schemas["Game"];
 export type Standing = Schemas["Standing"];

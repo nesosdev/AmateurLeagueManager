@@ -1,4 +1,5 @@
-import { api, useCsrfToken, type LeagueState, type SessionInfo } from "./api";
+import { api, useCsrfToken, type Game, type LeagueState, type SessionInfo } from "./api";
+import { phaseName } from "./format";
 
 export const app = $state<{
   status: "loading" | "ready" | "failed";
@@ -7,40 +8,76 @@ export const app = $state<{
 }>({
   status: "loading",
   league: {
+    current: { id: "", name: "", sport: "", season: "", commissioner: "", teamCount: 0, inviteOnly: false },
+    commissioner: false,
+    leagues: [],
     teams: [],
     players: [],
     games: [],
     standings: [],
     scoreSubmissions: [],
+    tournaments: [],
+    teamRequests: [],
+    inviteCode: null,
   },
   session: {
     username: "",
     displayName: "",
     commissioner: false,
     memberships: [],
+    leagueRequests: [],
+    notifications: [],
     csrf: "",
   },
 });
 
 export async function refresh() {
-  const [league, session] = await Promise.all([api<LeagueState>("/state"), api<SessionInfo>("/session")]);
+  const leagueId = localStorage.getItem("league") ?? "";
+  const [league, session] = await Promise.all([api<LeagueState>(`/state?league=${encodeURIComponent(leagueId)}`), api<SessionInfo>("/session")]);
   useCsrfToken(session.csrf);
   app.league = league;
   app.session = session;
   app.status = "ready";
 }
 
+export const rememberLeague = (id: string) => localStorage.setItem("league", id);
+
+export async function selectLeague(id: string) {
+  rememberLeague(id);
+  try {
+    await refresh();
+  } catch (error) {
+    showToast((error as Error).message);
+  }
+}
+
 export const team = (id: string) => app.league.teams.find((t) => t.id === id);
 
 export const teamName = (id: string) => team(id)?.name ?? "";
 
-export const commissioner = () => app.session.commissioner;
+export const commissioner = () => app.league.commissioner;
+
+export const pendingTournaments = () => app.league.tournaments.filter((t) => t.status === "PENDING");
+
+export const pendingRequests = () => pendingTournaments().length + app.league.teamRequests.length;
+
+export const tournament = (id: string) => app.league.tournaments.find((t) => t.id === id);
+
+export const canManageGame = (game: Game) => commissioner() || (game.tournamentId !== null && game.status !== "FINAL" && (tournament(game.tournamentId)?.manageable ?? false));
+
+export const stage = (game: Game) => [game.tournamentId && tournament(game.tournamentId)?.name, phaseName(game.phase)].filter(Boolean).join(" · ");
+
+export const leagueTeams = () => app.league.teams.filter((t) => t.leagueId === app.league.current.id);
+
+export const canSchedule = () => commissioner() && leagueTeams().length > 1;
 
 export const managedTeamIds = () => app.session.memberships.filter((m) => m.role === "MANAGER").map((m) => m.teamId);
 
+export const requestableTeamIds = () => managedTeamIds().filter((id) => !team(id)?.leagueId && !app.session.leagueRequests.some((r) => r.teamId === id && r.status === "PENDING"));
+
 export const myTeamId = () => app.session.memberships[0]?.teamId ?? "";
 
-export const canEditRoster = (id: string) => commissioner() || managedTeamIds().includes(id);
+export const canEditRoster = (id: string) => managedTeamIds().includes(id) || (commissioner() && team(id)?.leagueId === app.league.current.id);
 
 export const record = (id: string) => {
   const s = app.league.standings.find((s) => s.teamId === id);
@@ -59,8 +96,39 @@ export function showToast(message: string) {
   toastTimer = setTimeout(() => (toast.visible = false), 3500);
 }
 
+export async function act(work: () => Promise<unknown>, message = "") {
+  try {
+    await work();
+  } catch (error) {
+    showToast((error as Error).message);
+    return false;
+  }
+  if (message) {
+    showToast(message);
+  }
+  await refresh().catch((error: unknown) => {
+    showToast((error as Error).message);
+  });
+  return true;
+}
+
 export type ModalKind =
-  "login" | "new-game" | "edit-game" | "tournament-game" | "new-team" | "edit-team" | "new-player" | "remove-player" | "link-player-account" | "assign-team-manager" | "submit-score" | "dispute-score" | "confirm-score" | "resolve-score";
+  | "login"
+  | "new-league"
+  | "new-tournament"
+  | "new-game"
+  | "edit-game"
+  | "tournament-game"
+  | "new-team"
+  | "edit-team"
+  | "new-player"
+  | "remove-player"
+  | "link-player-account"
+  | "assign-team-manager"
+  | "submit-score"
+  | "dispute-score"
+  | "confirm-score"
+  | "resolve-score";
 
 export const modal = $state({ kind: null as ModalKind | null, id: "" });
 

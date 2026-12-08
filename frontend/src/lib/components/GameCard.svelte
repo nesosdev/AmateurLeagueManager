@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Game } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
-  import { date, phaseName, time } from "$lib/format";
-  import { commissioner, openModal, teamName } from "$lib/league.svelte";
+  import { date, time } from "$lib/format";
+  import { canManageGame, openModal, stage, teamName } from "$lib/league.svelte";
   import { upcomingRow } from "$lib/styles";
   import { cn } from "$lib/utils";
   import StatusTag from "./StatusTag.svelte";
@@ -24,9 +24,9 @@
     </div>
   {/each}
   <div class={cn("mt-3 text-[9px] text-dim", full && "border-t border-line pt-3.5 leading-[1.7]")}>
-    {#if full}WEEK {game.week} · {phaseName(game.phase)}<br />{/if}{game.location}{#if full}<br />Away team listed first · All times Eastern{/if}
+    {#if full}WEEK {game.week} · {stage(game)}<br />{/if}{game.location}{#if full}<br />Away team listed first · All times Eastern{/if}
   </div>
-  {#if full && commissioner()}
+  {#if full && canManageGame(game)}
     <Button variant="text" class="mt-[9px]" onclick={() => openModal("edit-game", game.id)}>{game.status === "FINAL" ? "Edit result" : "Manage game"} ↗</Button>
   {/if}
 </article>
