@@ -6,7 +6,9 @@ CREATE TABLE users (
     password_hash VARCHAR(100),
     account_role VARCHAR(12) NOT NULL DEFAULT 'PLAYER'
         CHECK (account_role IN ('PLAYER', 'MANAGER', 'COMMISSIONER')),
-    created_at TIMESTAMP NOT NULL
+    created_at TIMESTAMP NOT NULL,
+    profile_picture BLOB,
+    image_content_type VARCHAR(100)
 );
 
 CREATE TABLE email_verification_codes (

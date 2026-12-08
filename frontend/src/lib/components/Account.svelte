@@ -1,19 +1,34 @@
 <script lang="ts">
-  import { api, apiBlob, type ViewInput } from "$lib/api";
-  import { Button } from "$lib/components/ui/button";
-  import { titleCase } from "$lib/format";
-  import { app, openModal, refresh, showToast, teamName } from "$lib/league.svelte";
-  import SelectField from "./SelectField.svelte";
-
-  const viewOptions = ["COMMISSIONER", "MANAGER", "PLAYER"].map((v) => ({
-    value: v,
-    label: `${titleCase(v)} view`,
-  }));
+    import { api, apiBlob } from "$lib/api";
+    import { Button } from "$lib/components/ui/button";
+    import {
+      app,
+      openModal,
+      refresh,
+      showToast,
+    } from "$lib/league.svelte";
 
   let profileOpen = $state(false);
   let profilePhoto = $state("");
   let photoInput = $state<HTMLInputElement>();
   let photoRequest = 0;
+  
+  const profileName = $derived(
+      app.session.displayName || app.session.username
+    );
+
+    const profileRole = $derived(
+      app.session.commissioner
+        ? "Commissioner"
+        : app.session.memberships.some((membership) => membership.role === "MANAGER")
+          ? "Manager"
+          : "Player"
+    );
+
+    const profileTeams = $derived(
+      app.session.memberships.map((membership) => membership.teamName).join(", ") ||
+        "No team yet"
+    );
 
   async function loadProfilePhoto() {
     const request = ++photoRequest;
@@ -53,17 +68,6 @@
       profilePhoto = "";
     }
   });
-
-  async function changeView(view: string) {
-    try {
-      const input: ViewInput = { view };
-      await api("/view", "POST", input);
-      await refresh();
-      showToast(`${titleCase(app.session.view)} view enabled.`);
-    } catch (error) {
-      showToast((error as Error).message);
-    }
-  }
 
   async function signOut() {
     try {
@@ -117,7 +121,6 @@
 
 <div class="flex items-center gap-2.5">
   {#if app.session.username}
-    <SelectField bind:value={() => app.session.view, changeView} options={viewOptions} label="View as" class="w-auto bg-raised py-[9px] pr-2.5 pl-2.5 text-[11px] max-sm:text-[10px]" />
 
     <div class="relative" role="presentation" onmouseenter={() => (profileOpen = true)} onmouseleave={() => (profileOpen = false)}>
       <button
@@ -126,12 +129,12 @@
         aria-label="Open profile"
         aria-expanded={profileOpen}
         class="grid size-[30px] place-items-center overflow-hidden rounded-full border border-edge bg-green-tint text-xs font-bold text-green"
-        title={titleCase(app.session.username)}
+        title={profileName}
       >
         {#if profilePhoto}
           <img src={profilePhoto} alt="Profile" class="size-full rounded-full object-cover" />
         {:else}
-          {app.session.username.charAt(0).toUpperCase()}
+          {profileName.charAt(0).toUpperCase()}
         {/if}
       </button>
 
@@ -142,16 +145,16 @@
               {#if profilePhoto}
                 <img src={profilePhoto} alt="Profile" class="size-full rounded-full object-cover" />
               {:else}
-                {app.session.username.charAt(0).toUpperCase()}
+                {profileName.charAt(0).toUpperCase()}
               {/if}
             </div>
 
             <div class="min-w-0">
               <strong class="block truncate text-sm">
-                {titleCase(app.session.username)}
+                {profileName}
               </strong>
               <span class="text-xs text-muted">
-                {teamName(app.session.teamId) || "League account"}
+                {profileTeams}
               </span>
             </div>
           </div>
@@ -160,7 +163,7 @@
 
           <div class="flex items-center justify-between text-xs">
             <span class="text-muted">Current role</span>
-            <strong>{titleCase(app.session.view)}</strong>
+            <strong>{profileRole}</strong>
           </div>
 
           <button type="button" onclick={() => photoInput?.click()} class="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-medium transition hover:bg-panel-hover"> Edit profile picture </button>
