@@ -64,8 +64,7 @@ export const belongsToCurrentLeague = () => belongsToLeague(app.league.current.i
 
 export const pendingTournaments = () => app.league.tournaments.filter((t) => t.status === "PENDING");
 
-export const pendingRequests = () =>
-  pendingTournaments().length + app.league.teamRequests.length + app.league.tournamentJoinRequests.filter((r) => r.status === "PENDING" && app.league.tournaments.some((t) => t.id === r.tournamentId && t.manageable)).length;
+export const pendingRequests = () => pendingTournaments().length + app.league.teamRequests.length;
 
 export const tournament = (id: string) => app.league.tournaments.find((t) => t.id === id);
 

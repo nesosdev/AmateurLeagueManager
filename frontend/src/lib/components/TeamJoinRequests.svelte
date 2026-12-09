@@ -14,7 +14,11 @@
   let loading = $state(true);
   let error = $state("");
   let approvingId = $state("");
-  let position = $state("QB");
+  const customPositionValue = "__CUSTOM__";
+  let positionSelection = $state("QB");
+  let customPosition = $state("");
+  const positionOptions = [...positions.map((p) => ({ value: p, label: p })), { value: customPositionValue, label: "Custom…" }];
+  const position = $derived(positionSelection === customPositionValue ? customPosition.trim() : positionSelection);
   let number = $state<number | null>(null);
   let saving = $state(false);
   let decisionError = $state("");
@@ -33,7 +37,8 @@
 
   function startApproval(id: string) {
     approvingId = id;
-    position = "QB";
+    positionSelection = "QB";
+    customPosition = "";
     number = null;
     decisionError = "";
   }
@@ -87,7 +92,10 @@
                 void decide(request, true);
               }}
             >
-              <Label>Position<SelectField bind:value={position} options={positions.map((p) => ({ value: p, label: p }))} /></Label>
+              <Label>Position<SelectField bind:value={positionSelection} options={positionOptions} /></Label>
+              {#if positionSelection === customPositionValue}
+                <Label>Custom position<Input bind:value={customPosition} maxlength={30} pattern="[A-Za-z0-9][A-Za-z0-9 /+.-]*" placeholder="e.g. Long snapper" required /></Label>
+              {/if}
               <Label>Jersey number<Input type="number" min="0" max="99" bind:value={number} required /></Label>
               <Button type="submit" disabled={saving}>Add to roster</Button>
               <Button variant="secondary" onclick={() => (approvingId = "")}>Cancel</Button>

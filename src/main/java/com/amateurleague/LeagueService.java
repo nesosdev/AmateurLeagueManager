@@ -549,8 +549,9 @@ public class LeagueService {
     public void addPlayer(String teamId, PlayerInput input) {
         requireTeam(teamId);
         String name = text(input.name(), "Player name", 60);
-        if (!Set.of("QB", "RB", "WR", "TE", "OL", "DL", "LB", "CB", "S", "K").contains(Objects.toString(input.position(), ""))) {
-            fail("Choose a valid position.");
+        String position = text(input.position(), "Position", 30);
+        if (!position.matches("[\\p{L}\\p{N}][\\p{L}\\p{N} /+.-]{0,29}")) {
+            fail("Position may contain letters, numbers, spaces, slashes, plus signs, periods, or hyphens.");
         }
         if (input.number() == null || input.number() < 0 || input.number() > 99) {
             fail("Jersey number must be between 0 and 99.");
@@ -562,7 +563,7 @@ public class LeagueService {
         ) {
             fail("That jersey number is already on this roster.");
         }
-        db.update("INSERT INTO players (id, team_id, name, position, jersey_number) VALUES (?, ?, ?, ?, ?)", UUID.randomUUID().toString(), teamId, name, input.position(), input.number());
+        db.update("INSERT INTO players (id, team_id, name, position, jersey_number) VALUES (?, ?, ?, ?, ?)", UUID.randomUUID().toString(), teamId, name, position, input.number());
     }
 
     public void removePlayer(String teamId, String playerId) {
