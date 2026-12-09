@@ -30,7 +30,8 @@
     return hasResults ? "No upcoming games" : "No games scheduled";
   });
   const roster = $derived(app.league.players.filter((p) => p.teamId === id && (filters.position === "ALL" || p.position === filters.position)));
-  const positionOptions = [{ value: "ALL", label: "All positions" }, ...positions.map((p) => ({ value: p, label: p }))];
+  const customPositions = $derived([...new Set(app.league.players.filter((p) => p.teamId === id && !positions.includes(p.position)).map((p) => p.position))].sort());
+  const positionOptions = $derived([{ value: "ALL", label: "All positions" }, ...positions.map((p) => ({ value: p, label: p })), ...customPositions.map((p) => ({ value: p, label: p }))]);
   $effect(() => {
     if (t?.leagueId && !inCurrentLeague) {
       void selectLeague(t.leagueId);
