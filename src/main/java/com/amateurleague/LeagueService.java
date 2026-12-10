@@ -230,6 +230,21 @@ public class LeagueService {
         return db.queryForList("SELECT display_name FROM users WHERE email = ?", String.class, email).stream().findFirst().orElse("");
     }
 
+    @Transactional
+    public void updateDisplayName(String email, String displayName) {
+        String name = text(displayName, "Display name", 60);
+
+        int updated = db.update(
+            "UPDATE users SET display_name = ? WHERE email = ?",
+            name,
+            email
+        );
+
+        if (updated == 0) {
+            throw new ResponseStatusException(NOT_FOUND, "Account not found.");
+        }
+    }
+
     public boolean isCommissioner(String email) {
         return db.queryForObject("SELECT COUNT(*) FROM users WHERE email = ? AND commissioner", Integer.class, email) > 0;
     }

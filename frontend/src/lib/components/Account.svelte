@@ -21,7 +21,11 @@
   let profileOpen = $state(false);
   let profilePhoto = $state("");
   let photoInput = $state<HTMLInputElement>();
+  let editingName = $state(false);
+  let nameDraft = $state("");
+  let savingName = $state(false);
   let photoRequest = 0;
+  
 
   const profileName = $derived(app.session.displayName || app.session.username);
 
@@ -114,6 +118,44 @@
       input.value = "";
     }
   }
+  function startNameEdit() {
+      nameDraft = profileName;
+      editingName = true;
+  }
+
+    function cancelNameEdit() {
+      editingName = false;
+      nameDraft = "";
+    }
+
+    async function saveName() {
+      if (!nameDraft.trim()) {
+        showToast("Please enter a display name.");
+        return;
+      }
+
+      if (nameDraft.trim().length > 60) {
+        showToast("Your display name must be 60 characters or fewer.");
+        return;
+      }
+
+      savingName = true;
+
+      try {
+        await api("/profile/display-name", "POST", {
+          displayName: nameDraft,
+        });
+
+        await refresh();
+
+        editingName = false;
+        showToast("Display name updated!");
+      } catch (error) {
+        showToast((error as Error).message);
+      } finally {
+        savingName = false;
+      }
+   }
 </script>
 
 <div class="flex items-center gap-2.5">
@@ -156,12 +198,55 @@
           </div>
 
           <div class="my-3 border-t border-line"></div>
-
+          
           <div class="flex items-center justify-between text-xs">
             <span class="text-muted">Current role</span>
             <strong>{accountRole()}</strong>
           </div>
+          {#if editingName}
+          <div class="mt-4 space-y-2">
+            <label for="display-name" class="block text-xs font-medium">
+              Display name
+            </label>
 
+            <input
+              id="display-name"
+              type="text"
+              bind:value={nameDraft}
+              maxlength="60"
+              class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-green"
+              placeholder="Enter your name"
+            />
+
+            <div class="flex gap-2">
+              <button
+                type="button"
+                onclick={saveName}
+                disabled={savingName}
+                class="flex-1 rounded-md bg-green px-3 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+              >
+                {savingName ? "Saving..." : "Save"}
+              </button>
+
+              <button
+                type="button"
+                onclick={cancelNameEdit}
+                disabled={savingName}
+                class="flex-1 rounded-md border border-line px-3 py-2 text-xs font-medium transition hover:bg-panel-hover"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        {:else}
+          <button
+            type="button"
+            onclick={startNameEdit}
+            class="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-medium transition hover:bg-panel-hover"
+          >
+            Edit name
+          </button>
+        {/if}
           <button type="button" onclick={() => photoInput?.click()} class="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-medium transition hover:bg-panel-hover"> Edit profile picture </button>
 
           <input bind:this={photoInput} type="file" accept="image/*" class="hidden" onchange={handlePhotoChange} />

@@ -86,6 +86,8 @@ public class LeagueController {
 
     public record ErrorMessage(String message) {}
 
+    public record DisplayNameInput(String displayName) {}
+
     private final LeagueService league;
     private final JoinRequestService joinRequests;
     private final LeagueRequestService leagueRequests;
@@ -440,6 +442,15 @@ public class LeagueController {
 
         league.saveProfilePicture(user.getName(), file.getBytes(), file.getContentType());
 
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/profile/display-name")
+    public ResponseEntity<Void> updateDisplayName(
+        @RequestBody DisplayNameInput input,
+        Principal user
+    ) {
+        league.updateDisplayName(user.getName(), input.displayName());
         return ResponseEntity.noContent().build();
     }
 
